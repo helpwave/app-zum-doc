@@ -5,9 +5,12 @@ use std::time::Duration;
 use async_stream::stream;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+
+mod app_env;
 use futures_util::Stream;
 use inbox_server::{checked_inbox, Inbox, InboxError, InboxMessage, LiveInboxes, PageRequest};
 use serde::Deserialize;
@@ -52,6 +55,8 @@ struct Problem {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let app_env = app_env::AppEnv::load();
+    app_env::warn_if_development(app_env);
     let address = env::var("INBOX_ADDR").unwrap_or_else(|_| "127.0.0.1:7404".to_string());
     let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
         "postgres://inbox:inbox@127.0.0.1:5432/inbox".to_string()
@@ -60,13 +65,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         inbox: Inbox::connect(&database_url)?,
         live: LiveInboxes::new(),
     };
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/inboxes/{inbox}/messages", post(post_message).get(list_messages))
         .route("/v1/inboxes/{inbox}/messages/{id}", get(read_message))
         .route("/v1/inboxes/{inbox}/read", post(mark_read))
         .route("/v1/inboxes/{inbox}/subscribe", get(subscribe))
         .with_state(state);
+    if app_env.allows_cors() {
+        app = app.layer(middleware::from_fn(app_env::development_cors));
+    }
     let listener = TcpListener::bind(&address).await?;
     eprintln!("inbox listening on {address}");
     axum::serve(listener, app).await?;

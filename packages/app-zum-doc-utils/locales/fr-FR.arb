@@ -172,6 +172,11 @@
   "sickNote": "Arrêt de travail",
   "loadingAppointment": "Chargement du rendez-vous…",
   "openChat": "Ouvrir la conversation",
+  "communicationPermissionTitle": "Autorisation de communication",
+  "communicationPermissionMessage": "Vous pouvez demander l’autorisation de communiquer avec ce cabinet.",
+  "askCommunicationPermission": "Demander l’autorisation",
+  "communicationRequestPendingTitle": "Demande de communication",
+  "communicationRequestPendingMessage": "La demande est encore en cours de traitement ou a été refusée.",
   "noTimeSlots": "Aucun rendez-vous disponible ce jour-là.",
   "patientRequestStatus": "{status, select, requested{Demandé} inProgress{En cours} confirmed{Confirmé} ready{Prêt à être retiré} completed{Terminé} cancelled{Annulé} other{}}",
   "@patientRequestStatus": {

@@ -15,6 +15,7 @@ import {
   Ellipsis,
   Globe,
   MapPin,
+  MessageCircle,
   Phone,
   Plus,
   Sparkles,
@@ -47,6 +48,8 @@ type DoctorDetailHeroProps = {
   isAddingDoctor?: boolean
   isRemovingDoctor?: boolean
   onQuickActionPress: (actionId: PatientRequestType) => void
+  onMessage: () => void
+  isStartingChat?: boolean
 }
 
 export function DoctorDetailHero({
@@ -57,6 +60,8 @@ export function DoctorDetailHero({
   isAddingDoctor = false,
   isRemovingDoctor = false,
   onQuickActionPress,
+  onMessage,
+  isStartingChat = false,
 }: DoctorDetailHeroProps) {
   const t = useAppTranslation()
   const { theme } = useAzdTheme()
@@ -106,8 +111,20 @@ export function DoctorDetailHero({
         <AppBar
           color={{color: "#FFFFFF00", onColor: theme.colors.primary.onColor}}
           trailing={
-            isMyDoctor ? (
-              <View ref={moreButtonRef} collapsable={false}>
+            <View
+              ref={moreButtonRef}
+              collapsable={false}
+              style={{ flexDirection: "row" }}
+            >
+              <IconButton
+                icon={MessageCircle}
+                accessibilityLabel={t("tabChats")}
+                isProcessing={isStartingChat}
+                onPress={onMessage}
+                variant="foreground"
+                color={{color: theme.colors.primary.onColor, onColor: "#FFFFFF00"}}
+              />
+              {isMyDoctor ? (
                 <IconButton
                   icon={Ellipsis}
                   accessibilityLabel={t("moreOptions")}
@@ -116,8 +133,8 @@ export function DoctorDetailHero({
                   variant="foreground"
                   color={{color:  theme.colors.primary.onColor, onColor: "#FFFFFF00"}}
                 />
-              </View>
-            ) : null
+              ) : null}
+            </View>
           }
         />
 

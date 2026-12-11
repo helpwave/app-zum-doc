@@ -172,6 +172,11 @@
   "sickNote": "Atestado médico",
   "loadingAppointment": "Carregando consulta…",
   "openChat": "Abrir chat",
+  "communicationPermissionTitle": "Permissão de comunicação",
+  "communicationPermissionMessage": "Você pode pedir permissão para se comunicar com este consultório.",
+  "askCommunicationPermission": "Pedir permissão",
+  "communicationRequestPendingTitle": "Pedido de comunicação",
+  "communicationRequestPendingMessage": "O pedido ainda está sendo processado ou foi recusado.",
   "noTimeSlots": "Nenhum horário disponível neste dia.",
   "patientRequestStatus": "{status, select, requested{Solicitada} inProgress{Em andamento} confirmed{Confirmada} ready{Pronta para retirada} completed{Concluída} cancelled{Cancelada} other{}}",
   "@patientRequestStatus": {

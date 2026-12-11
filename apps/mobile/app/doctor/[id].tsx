@@ -6,6 +6,12 @@ import {
 } from "@/components/doctor-detail-sections"
 import { ConfirmationModal } from "@/components/confirmation-modal"
 import { QueryState } from "@/components/query-state"
+import { queryClient } from "@/lib/query-client"
+import {
+  isRecentCommunicationRequest,
+  latestCommunicationRequest,
+} from "@/lib/database/communication-requests"
+import { practiceGroupId, requestCommunicationPermission } from "@/lib/mls/office"
 import { hrefForRequest } from "@/lib/request-routes"
 import { Snackbar } from "@/components/snackbar"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
@@ -45,10 +51,53 @@ export default function DoctorDetailScreen() {
   )
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null)
   const [isOpen, setIsOpen] = useState(false)
+  const [isStartingChat, setIsStartingChat] = useState(false)
   const [infoModal, setInfoModal] = useState<{ title: string, message: string } | null>(null)
+  const [chatDialog, setChatDialog] = useState<"ask" | "pending">("ask")
+  const [isChatDialogOpen, setIsChatDialogOpen] = useState(false)
   const dismissSnackbar = useCallback(() => {
     setSnackbarMessage(null)
   }, [])
+  const openChat = useCallback(async () => {
+    if (office === undefined || isStartingChat) {
+      return
+    }
+    setIsStartingChat(true)
+    try {
+      const groupId = await practiceGroupId(office.id, office.name)
+      if (groupId !== null) {
+        await queryClient.invalidateQueries({ queryKey: ["office"] })
+        router.push({
+          pathname: "/chat/[id]",
+          params: { id: groupId },
+        })
+        return
+      }
+      const requestedAt = await latestCommunicationRequest(office.id)
+      if (requestedAt !== null && isRecentCommunicationRequest(requestedAt)) {
+        setChatDialog("pending")
+        setIsChatDialogOpen(true)
+        return
+      }
+      setChatDialog("ask")
+      setIsChatDialogOpen(true)
+    } catch {
+      setSnackbarMessage(t("errorTitle"))
+    } finally {
+      setIsStartingChat(false)
+    }
+  }, [isStartingChat, office, router, t])
+  const askCommunicationPermission = useCallback(() => {
+    if (office === undefined) {
+      return
+    }
+    setIsStartingChat(true)
+    requestCommunicationPermission(office.id, office.name).catch(() => {
+      setSnackbarMessage(t("errorTitle"))
+    }).finally(() => {
+      setIsStartingChat(false)
+    })
+  }, [office, t])
 
   return (
     <View
@@ -95,6 +144,10 @@ export default function DoctorDetailScreen() {
                   },
                 })
               }}
+              onMessage={() => {
+                void openChat()
+              }}
+              isStartingChat={isStartingChat}
               onQuickActionPress={(actionId) => {
                 if (actionId === "appointment") {
                   router.push({
@@ -174,6 +227,19 @@ export default function DoctorDetailScreen() {
         onIsOpenChange={setIsOpen}
         title={infoModal?.title ?? ""}
         message={infoModal?.message ?? ""}
+      />
+      <ConfirmationModal
+        isOpen={isChatDialogOpen}
+        onIsOpenChange={setIsChatDialogOpen}
+        title={chatDialog === "pending" ? t("communicationRequestPendingTitle") : t("communicationPermissionTitle")}
+        message={chatDialog === "pending" ? t("communicationRequestPendingMessage") : t("communicationPermissionMessage")}
+        confirmLabel={chatDialog === "ask" ? t("askCommunicationPermission") : undefined}
+        cancelLabel={chatDialog === "ask" ? t("cancel") : undefined}
+        onConfirm={() => {
+          if (chatDialog === "ask") {
+            askCommunicationPermission()
+          }
+        }}
       />
     </View>
   )

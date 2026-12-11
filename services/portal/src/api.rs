@@ -1,20 +1,19 @@
 use std::env;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
-use axum::extract::{Request, State};
-use axum::http::{header, HeaderValue, Method, StatusCode};
-use axum::middleware::{self, Next};
+use axum::extract::State;
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, TimeZone, Utc};
 use serde_json::{json, Map, Value};
-use tokio::sync::Mutex;
 
-const SEED: &str = include_str!("../dummy/seed.json");
+use crate::records::PortalRecords;
 
 #[derive(Clone)]
 struct AppState {
@@ -22,26 +21,37 @@ struct AppState {
 }
 
 struct Store {
+    records: PortalRecords,
     raw: Value,
 }
 
+enum CallError {
+    Rejected(String),
+    Unavailable(String),
+}
+
 pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
+    let app_env = crate::app_env::AppEnv::load();
+    crate::app_env::warn_if_development(app_env);
     let practice_id = crate::required_practice_id()?;
     let inbox = crate::load_inbox_key(&crate::inbox_key_path()?)?;
     let inbox_pk = hex_key(&inbox.public_key());
-    let store = Store {
-        raw: serde_json::from_str(SEED)?,
-    };
-    register_with_directory(&store, practice_id, inbox_pk);
+    let database_url = env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://portal:portal@127.0.0.1:5432/portal".to_string());
+    let records = PortalRecords::connect(&database_url)?;
+    let raw = records.load()?;
+    register_with_directory(&raw, practice_id, inbox_pk);
     let state = AppState {
-        store: Arc::new(Mutex::new(store)),
+        store: Arc::new(Mutex::new(Store { records, raw })),
     };
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/health", get(health))
         .route("/v1/call", post(call))
         .fallback(not_found)
-        .layer(middleware::from_fn(cors))
         .with_state(state);
+    if app_env.allows_cors() {
+        app = app.layer(middleware::from_fn(crate::app_env::development_cors));
+    }
     let address = listen_address();
     let listener = tokio::net::TcpListener::bind(address).await?;
     eprintln!("portal listening on {address}");
@@ -49,9 +59,9 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn register_with_directory(store: &Store, practice: String, inbox_pk: String) {
+fn register_with_directory(raw: &Value, practice: String, inbox_pk: String) {
     let directory_url = env::var("DIRECTORY_URL").unwrap_or_else(|_| "http://127.0.0.1:7402".to_string());
-    let (profile_name, profile_address) = practice_profile(store);
+    let (profile_name, profile_address) = practice_profile(raw);
     let name = env::var("PRACTICE_NAME").unwrap_or(profile_name);
     let address = env::var("PRACTICE_ADDRESS").unwrap_or(profile_address);
     tokio::spawn(async move {
@@ -79,8 +89,8 @@ fn register_with_directory(store: &Store, practice: String, inbox_pk: String) {
     });
 }
 
-fn practice_profile(store: &Store) -> (String, String) {
-    let office = store.raw["offices"]["de-DE"]
+fn practice_profile(raw: &Value) -> (String, String) {
+    let office = raw["offices"]["de-DE"]
         .as_array()
         .and_then(|offices| offices.first());
     let Some(office) = office else {
@@ -121,18 +131,6 @@ async fn not_found() -> Response {
     json_response(StatusCode::NOT_FOUND, json!({ "error": "not found" }))
 }
 
-async fn cors(request: Request, next: Next) -> Response {
-    if request.method() == Method::OPTIONS {
-        let mut response = Response::new(Body::empty());
-        *response.status_mut() = StatusCode::NO_CONTENT;
-        apply_cors(response.headers_mut());
-        return response;
-    }
-    let mut response = next.run(request).await;
-    apply_cors(response.headers_mut());
-    response
-}
-
 async fn call(State(state): State<AppState>, body: String) -> Response {
     let parsed = serde_json::from_str::<Value>(&body);
     let Ok(parsed) = parsed else {
@@ -143,14 +141,49 @@ async fn call(State(state): State<AppState>, body: String) -> Response {
     let (Some(method), Some(args)) = (method, args) else {
         return json_response(StatusCode::BAD_REQUEST, json!({ "error": "unknown method" }));
     };
-    let mut store = state.store.lock().await;
-    match store.dispatch(method, args) {
-        Ok(data) => json_response(StatusCode::OK, json!({ "data": data })),
-        Err(message) => json_response(StatusCode::BAD_REQUEST, json!({ "error": message })),
+    let method = method.to_string();
+    let args = args.clone();
+    let joined = tokio::task::spawn_blocking(move || {
+        let mut store = state
+            .store
+            .lock()
+            .map_err(|_| CallError::Unavailable("portal is unavailable".to_string()))?;
+        store.handle(&method, &args)
+    })
+    .await;
+    match joined {
+        Ok(Ok(data)) => json_response(StatusCode::OK, json!({ "data": data })),
+        Ok(Err(CallError::Rejected(message))) => json_response(StatusCode::BAD_REQUEST, json!({ "error": message })),
+        Ok(Err(CallError::Unavailable(message))) => {
+            json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": message }))
+        }
+        Err(_) => json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": "portal is unavailable" }),
+        ),
     }
 }
 
 impl Store {
+    fn handle(&mut self, method: &str, args: &[Value]) -> Result<Value, CallError> {
+        let before = self.raw.clone();
+        match self.dispatch(method, args) {
+            Ok(data) => {
+                if self.raw != before {
+                    if let Err(message) = self.records.save(&self.raw) {
+                        self.raw = before;
+                        return Err(CallError::Unavailable(message));
+                    }
+                }
+                Ok(data)
+            }
+            Err(message) => {
+                self.raw = before;
+                Err(CallError::Rejected(message))
+            }
+        }
+    }
+
     fn dispatch(&mut self, method: &str, args: &[Value]) -> Result<Value, String> {
         self.refresh_today();
         match method {
@@ -294,6 +327,9 @@ impl Store {
         if !can_transition(&kind, &from, &status) {
             return Err("Dieser Statuswechsel ist nicht möglich.".to_string());
         }
+        if kind == "chat" && status == "confirmed" {
+            self.accept_chat_request(input, &id)?;
+        }
         for locale_key in ["de-DE", "en-US"] {
             let Some(requests) = self.raw["requests"][locale_key].as_array_mut() else {
                 continue;
@@ -308,6 +344,135 @@ impl Store {
             ("id".to_string(), json!(id)),
             ("locale".to_string(), json!(locale)),
         ]))
+    }
+
+    fn accept_chat_request(&mut self, input: &Map<String, Value>, request_id: &str) -> Result<(), String> {
+        let locale = locale_of(input);
+        let mut lookup = Map::new();
+        lookup.insert("id".to_string(), json!(request_id));
+        lookup.insert("locale".to_string(), json!(locale));
+        let current = self.practice_request(&lookup)?;
+        let chosen = optional_text(input, "profileId").unwrap_or("new");
+        let patient = if chosen != "new" {
+            self.patients()
+                .iter()
+                .find(|patient| patient["id"].as_str() == Some(chosen))
+                .cloned()
+                .ok_or_else(|| "Profil nicht gefunden.".to_string())?
+        } else {
+            self.create_patient_from_chat(&current)?
+        };
+        let preview = current["message"]
+            .as_str()
+            .filter(|message| !message.trim().is_empty())
+            .unwrap_or_else(|| current["title"].as_str().unwrap_or(""))
+            .to_string();
+        self.ensure_conversation(&patient, &preview);
+        self.attach_request_patient(request_id, &patient);
+        Ok(())
+    }
+
+    fn create_patient_from_chat(&mut self, request: &Value) -> Result<Value, String> {
+        let first_name = request["firstName"].as_str().unwrap_or("").trim().to_string();
+        let last_name = request["lastName"].as_str().unwrap_or("").trim().to_string();
+        let date_of_birth = request["dateOfBirth"].clone();
+        if first_name.is_empty() || last_name.is_empty() || date_key(&date_of_birth).is_empty() {
+            return Err("Bitte Vorname, Nachname und Geburtsdatum angeben.".to_string());
+        }
+        let count = self.patients().len();
+        let insurance_number = (5_124_732 + count).to_string();
+        let email = format!("{first_name}.{last_name}@mail.de")
+            .to_lowercase()
+            .replace(' ', "");
+        let id = format!("patient-{}", unix_millis());
+        let visit = tagged_now();
+        let patient = json!({
+            "id": id,
+            "firstName": first_name,
+            "lastName": last_name,
+            "dateOfBirth": date_of_birth,
+            "email": email,
+            "phone": "",
+            "insurance": {
+                "insuranceProviderId": "techniker-krankenkasse",
+                "insuranceNumber": insurance_number,
+            },
+            "medicationList": [],
+            "lastVisit": visit,
+            "lastChangedAt": visit,
+            "lastChangedBy": "Max Mustermann",
+            "insuranceCardCurrent": true,
+            "blocked": false,
+        });
+        let patients = self.raw["patients"].as_array_mut().expect("patients");
+        patients.insert(0, patient.clone());
+        Ok(patient)
+    }
+
+    fn ensure_conversation(&mut self, patient: &Value, preview: &str) {
+        let profile_id = patient["id"].as_str().unwrap_or("").to_string();
+        if profile_id.is_empty() {
+            return;
+        }
+        let exists = self.conversations().iter().any(|conversation| {
+            conversation["user"]["id"].as_str() == Some(profile_id.as_str())
+        });
+        if exists {
+            return;
+        }
+        let conversation_id = format!("conv-practice-{profile_id}");
+        let name = patient_name(patient);
+        let time = tagged_now();
+        let message_id = format!("practice-msg-{profile_id}-open");
+        let preview_text = preview.trim().to_string();
+        self.raw["conversations"]
+            .as_array_mut()
+            .expect("conversations")
+            .insert(0, json!({
+                "id": conversation_id,
+                "user": {
+                    "id": profile_id,
+                    "name": name,
+                    "status": "offline",
+                },
+                "lastMessage": {
+                    "id": message_id,
+                    "preview": preview_text,
+                    "time": time,
+                    "direction": "incoming",
+                    "status": "received",
+                },
+                "unreadCount": 1,
+            }));
+        self.raw["messages"][&conversation_id] = json!([{
+            "id": message_id,
+            "type": "text",
+            "direction": "incoming",
+            "status": "received",
+            "body": preview_text,
+            "time": time,
+        }]);
+    }
+
+    fn attach_request_patient(&mut self, request_id: &str, patient: &Value) {
+        let summary = json!({
+            "id": patient["id"].clone(),
+            "firstName": patient["firstName"].clone(),
+            "lastName": patient["lastName"].clone(),
+            "dateOfBirth": patient["dateOfBirth"].clone(),
+        });
+        let profile_id = patient["id"].clone();
+        for locale_key in ["de-DE", "en-US"] {
+            let Some(requests) = self.raw["requests"][locale_key].as_array_mut() else {
+                continue;
+            };
+            for request in requests {
+                if request["id"].as_str() == Some(request_id) {
+                    request["profileId"] = profile_id.clone();
+                    request["patient"] = summary.clone();
+                }
+            }
+        }
     }
 
     fn doctors_office(&self, input: &Map<String, Value>) -> Result<Value, String> {
@@ -761,6 +926,7 @@ fn can_transition(kind: &str, from: &str, to: &str) -> bool {
         ("prescription", "inProgress") => &["ready", "cancelled"],
         ("prescription", "ready") => &["completed", "cancelled"],
         ("referral", "inProgress") => &["completed", "cancelled"],
+        ("chat", "requested") => &["confirmed", "cancelled"],
         _ => &[],
     };
     allowed.contains(&to)
@@ -770,8 +936,19 @@ fn missing_request(kind: &str) -> String {
     match kind {
         "appointment" => "Termin nicht gefunden.".to_string(),
         "prescription" => "Rezept nicht gefunden.".to_string(),
+        "chat" => "Anfrage nicht gefunden.".to_string(),
         _ => "Überweisung nicht gefunden.".to_string(),
     }
+}
+
+fn date_key(value: &Value) -> String {
+    value
+        .get("$date")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .chars()
+        .take(10)
+        .collect()
 }
 
 fn copy_if_present(office: &mut Value, patch: &Map<String, Value>, key: &str) {
@@ -911,19 +1088,4 @@ fn json_response(status: StatusCode, body: Value) -> Response {
         HeaderValue::from_static("application/json"),
     );
     response
-}
-
-fn apply_cors(headers: &mut axum::http::HeaderMap) {
-    headers.insert(
-        header::ACCESS_CONTROL_ALLOW_ORIGIN,
-        HeaderValue::from_static("*"),
-    );
-    headers.insert(
-        header::ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static("GET, POST, OPTIONS"),
-    );
-    headers.insert(
-        header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("content-type"),
-    );
 }

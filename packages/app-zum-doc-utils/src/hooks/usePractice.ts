@@ -182,6 +182,7 @@ type UpdatePatientRequestStatusVariables = {
   kind: PatientRequestType,
   status: PatientRequestStatus,
   locale: AppLocale,
+  profileId?: string,
 }
 
 export function useUpdatePatientRequestStatus(
@@ -223,6 +224,7 @@ export function useUpdatePatientRequestStatus(
         )
       }
       await queryClient.invalidateQueries({ queryKey: practiceKeys.all })
+      await queryClient.invalidateQueries({ queryKey: practiceConversationKeys.all })
       await queryClient.invalidateQueries({ queryKey: homeKeys.all })
       await onSuccess?.(...args)
     },

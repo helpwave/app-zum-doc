@@ -5,7 +5,7 @@ import { renderBarcode } from './render.ts'
 import { normalizePzn, type BarcodeFormat } from './pzn.ts'
 
 const outputDirectory = fileURLToPath(new URL(
-  '../../example-data/barcodes/',
+  '../../barcodes/',
   import.meta.url,
 ))
 

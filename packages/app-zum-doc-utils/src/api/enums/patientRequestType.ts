@@ -1,4 +1,4 @@
-const patientRequestTypeValues = ['appointment', 'prescription', 'referral'] as const
+const patientRequestTypeValues = ['appointment', 'prescription', 'referral', 'chat'] as const
 export type PatientRequestType = (typeof patientRequestTypeValues)[number]
 const allowedPatientRequestTypeValues: ReadonlySet<string> = new Set(
   patientRequestTypeValues

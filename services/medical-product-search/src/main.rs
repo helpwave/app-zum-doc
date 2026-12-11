@@ -1,7 +1,10 @@
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::routing::get;
 use axum::{Json, Router};
+
+mod app_env;
 use deadpool_postgres::Pool;
 use medical_product_search::db::{self, DbError};
 use medical_product_search::{NameSearch, PznSearch};
@@ -32,6 +35,8 @@ fn first_page() -> u32 {
 
 #[tokio::main]
 async fn main() {
+    let app_env = app_env::AppEnv::load();
+    app_env::warn_if_development(app_env);
     let database_url = required_env("DATABASE_URL");
     let bind = std::env::var("BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_owned());
     db::ensure_schema(&database_url)
@@ -44,7 +49,10 @@ async fn main() {
         eprintln!("{error}");
         std::process::exit(1);
     });
-    let app = router(pool);
+    let mut app = router(pool);
+    if app_env.allows_cors() {
+        app = app.layer(middleware::from_fn(app_env::development_cors));
+    }
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("bind");
     axum::serve(listener, app).await.expect("serve");
 }

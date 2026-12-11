@@ -1,14 +1,19 @@
 import type { ReactNode } from 'react'
-import { Button, Dialog } from '@helpwave/hightide'
+import { useMemo, useState } from 'react'
+import { Button, Dialog, Select } from '@helpwave/hightide'
 import { MessageSquare } from 'lucide-react'
 import {
+  formatPatientDateOfBirth,
   isPracticeAppointment,
+  isPracticeChat,
   isPracticePrescription,
   isPracticeReferral,
   nextPatientRequestStatuses,
   patientProfileFullName,
   toAppLocale,
-  type PatientRequestStatus
+  type ChatCommunication,
+  type PatientRequestStatus,
+  type PracticePatient
 } from '@app-zum-doc/utils/api'
 import {
   usePracticePatients,
@@ -21,6 +26,21 @@ import { PatientDetailPanel } from '@/components/patients/patient-detail-panel'
 import { RequestStatusChip, RequestTypeChip } from '@/components/request-chips'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
 import { statusActionLabel } from '@/lib/labels'
+
+const newPatientValue = 'new'
+const noPatients: PracticePatient[] = []
+
+function calendarKey(date: Date): string {
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function samePatient(patient: PracticePatient, request: ChatCommunication): boolean {
+  return patient.firstName.trim().toLocaleLowerCase() === request.firstName.trim().toLocaleLowerCase()
+    && patient.lastName.trim().toLocaleLowerCase() === request.lastName.trim().toLocaleLowerCase()
+    && calendarKey(patient.dateOfBirth) === calendarKey(request.dateOfBirth)
+}
 
 function RequestAttribute({
   label,
@@ -56,12 +76,66 @@ export function RequestDetailDialog({
   const patientsQuery = usePracticePatients({ enabled: requestId != null })
   const updateStatus = useUpdatePatientRequestStatus()
   const request = requestQuery.data
-  const patient = patientsQuery.data?.find((item) => item.id === request?.patient.id)
-  const nextStatuses = request
+  const patients = patientsQuery.data ?? noPatients
+  const chatRequest = request && isPracticeChat(request) ? request : undefined
+  const matchedPatient = useMemo(
+    () => chatRequest ? patients.find((item) => samePatient(item, chatRequest)) : undefined,
+    [chatRequest, patients]
+  )
+  const preferredPatientId = matchedPatient?.id ?? newPatientValue
+  const requestKey = chatRequest?.id ?? ''
+  const [selection, setSelection] = useState({
+    requestKey,
+    preferredPatientId,
+    value: preferredPatientId,
+  })
+  if (
+    selection.requestKey !== requestKey
+    || (selection.preferredPatientId !== preferredPatientId && selection.value === selection.preferredPatientId)
+  ) {
+    setSelection({
+      requestKey,
+      preferredPatientId,
+      value: preferredPatientId,
+    })
+  }
+  const selectedPatientId = selection.value
+  const setSelectedPatientId = (value: string) => {
+    setSelection({
+      requestKey,
+      preferredPatientId,
+      value,
+    })
+  }
+  const patientOptions = useMemo(() => {
+    if (!chatRequest) {
+      return []
+    }
+    const existing = patients.map((item) => ({
+      id: item.id,
+      label: `${patientProfileFullName(item)} · ${formatPatientDateOfBirth(item.dateOfBirth, locale)}`,
+    }))
+    if (matchedPatient) {
+      return existing
+    }
+    const writtenName = `${chatRequest.firstName} ${chatRequest.lastName}`.trim()
+    return [
+      {
+        id: newPatientValue,
+        label: `${t('newPatientEntry')}: ${writtenName}`,
+      },
+      ...existing,
+    ]
+  }, [chatRequest, locale, matchedPatient, patients, t])
+  const pendingChat = chatRequest?.status === 'requested'
+  const patient = pendingChat
+    ? patients.find((item) => item.id === selectedPatientId)
+    : patients.find((item) => item.id === request?.patient.id)
+  const nextStatuses = request && !pendingChat
     ? nextPatientRequestStatuses(request.kind, request.status)
     : []
 
-  const onStatus = (status: PatientRequestStatus) => {
+  const onStatus = (status: PatientRequestStatus, profileId?: string) => {
     if (!request) {
       return
     }
@@ -70,6 +144,7 @@ export function RequestDetailDialog({
       kind: request.kind,
       status,
       locale,
+      profileId,
     })
   }
 
@@ -142,17 +217,69 @@ export function RequestDetailDialog({
                         <RequestAttribute label={t('reason')}>{request.reason}</RequestAttribute>
                       </>
                     )}
+                    {isPracticeChat(request) && (
+                      <>
+                        <RequestAttribute label={t('dateOfBirth')}>
+                          {formatPatientDateOfBirth(request.dateOfBirth, locale)}
+                        </RequestAttribute>
+                        <RequestAttribute label={t('requestMessage')}>
+                          {request.message}
+                        </RequestAttribute>
+                        {request.status === 'requested' && (
+                          <RequestAttribute label={t('patient')}>
+                            <Select
+                              value={selectedPatientId}
+                              onValueChange={(next) => {
+                                if (next) {
+                                  setSelectedPatientId(next)
+                                }
+                              }}
+                            >
+                              {patientOptions.map((option) => (
+                                <Select.Option
+                                  key={option.id}
+                                  value={option.id}
+                                  label={option.label}
+                                />
+                              ))}
+                            </Select>
+                          </RequestAttribute>
+                        )}
+                      </>
+                    )}
                   </dl>
                 </div>
 
                 <div className="flex-col-4">
-                  <NavigationListTile
-                    href={`/chat/${request.patient.id}?requestId=${request.id}`}
-                    title={t('openChat')}
-                    description={patientProfileFullName(request.patient)}
-                    leading={<MessageSquare className="size-5 shrink-0" />}
-                    onClick={onClose}
-                  />
+                  {(request.kind !== 'chat' || request.status === 'confirmed') && (
+                    <NavigationListTile
+                      href={`/chat/${request.patient.id}?requestId=${request.id}`}
+                      title={t('openChat')}
+                      description={patientProfileFullName(request.patient)}
+                      leading={<MessageSquare className="size-5 shrink-0" />}
+                      onClick={onClose}
+                    />
+                  )}
+
+                  {pendingChat && (
+                    <div className="flex flex-wrap gap-2 justify-end">
+                      <Button
+                        color="negative"
+                        isProcessing={updateStatus.isPending}
+                        onClick={() => onStatus('cancelled')}
+                      >
+                        {t('declineRequest')}
+                      </Button>
+                      <Button
+                        color="primary"
+                        disabled={selectedPatientId.length === 0}
+                        isProcessing={updateStatus.isPending}
+                        onClick={() => onStatus('confirmed', selectedPatientId)}
+                      >
+                        {t('acceptRequest')}
+                      </Button>
+                    </div>
+                  )}
 
                   {nextStatuses.length > 0 && (
                     <div className="flex flex-wrap gap-2 justify-end">

@@ -57,6 +57,20 @@ services:
     volumes:
       - directory-postgres:/var/lib/postgresql/data
 
+  portal-postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: portal
+      POSTGRES_DB: portal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d portal"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - portal-postgres:/var/lib/postgresql/data
+
   medical-product-search:
     build:
       context: ./services/medical-product-search
@@ -64,6 +78,7 @@ services:
       medical-product-search-postgres:
         condition: service_healthy
     environment:
+      APP_ENV: development
       DATABASE_URL: postgres://medical_product_search:medical_product_search@medical-product-search-postgres:5432/medical_product_search
       BIND: 0.0.0.0:8080
     ports:
@@ -71,7 +86,7 @@ services:
 
   example-data:
     build:
-      context: ./example-data/medical-product-search
+      context: ./examples/medical-product-search
     depends_on:
       medical-product-search-postgres:
         condition: service_healthy
@@ -82,6 +97,7 @@ services:
     build:
       context: ./services/inbox-server
     environment:
+      APP_ENV: development
       INBOX_ADDR: 0.0.0.0:7404
       DATABASE_URL: postgres://inbox:inbox@inbox-postgres:5432/inbox
     ports:
@@ -94,6 +110,7 @@ services:
     build:
       context: ./services/ee2e-message-relay
     environment:
+      APP_ENV: development
       RELAY_ADDR: 0.0.0.0:7400
       DATABASE_URL: postgres://ee2e_message_relay:ee2e_message_relay@ee2e-message-relay-postgres:5432/ee2e_message_relay
     ports:
@@ -106,6 +123,7 @@ services:
     build:
       context: ./services/directory
     environment:
+      APP_ENV: development
       DIRECTORY_ADDR: 0.0.0.0:7402
       DATABASE_URL: postgres://directory:directory@directory-postgres:5432/directory
     ports:
@@ -119,20 +137,41 @@ services:
       context: ./services
       dockerfile: portal/Dockerfile
     environment:
+      APP_ENV: development
       PORTAL_ADDR: 0.0.0.0:7401
       DIRECTORY_URL: http://directory:7402
       PRACTICE_ID: doctors-office
       INBOX_KEY_PATH: /var/lib/portal/inbox.key
       INBOX_URL: http://inbox-server:7404
       RELAY_ADDR: ee2e-message-relay:7400
+      DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
     volumes:
       - portal-inbox:/var/lib/portal
     ports:
       - "7401:7401"
     depends_on:
-      - ee2e-message-relay
-      - inbox-server
-      - directory
+      portal-postgres:
+        condition: service_healthy
+      portal-seed:
+        condition: service_completed_successfully
+      ee2e-message-relay:
+        condition: service_started
+      inbox-server:
+        condition: service_started
+      directory:
+        condition: service_started
+
+  portal-seed:
+    build:
+      context: .
+      dockerfile: examples/portal-seed/Dockerfile
+    environment:
+      DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
+      SEED_PATH: /seed.json
+    depends_on:
+      portal-postgres:
+        condition: service_healthy
+    restart: "no"
 
   administration:
     build:
@@ -153,4 +192,5 @@ volumes:
   inbox-postgres:
   ee2e-message-relay-postgres:
   directory-postgres:
+  portal-postgres:
   portal-inbox:

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::State;
+use axum::middleware;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use ee2e_message_relay::{RelayClient, Role};
@@ -35,6 +36,8 @@ struct MessageList<T> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let app_env = portal::app_env::AppEnv::load();
+    portal::app_env::warn_if_development(app_env);
     let relay_addr = env::var("RELAY_ADDR").unwrap_or_else(|_| "127.0.0.1:7400".to_string());
     let http_addr = env::var("PORTAL_ADDR").unwrap_or_else(|_| "127.0.0.1:7401".to_string());
     let feed_addr = env::var("PORTAL_FEED_ADDR").unwrap_or_else(|_| "127.0.0.1:7403".to_string());
@@ -122,13 +125,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("portal feed: {err}");
         }
     });
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/summary", get(summary))
         .route("/v1/inbox", get(inbox))
         .route("/v1/chats", get(chats))
         .route("/v1/chats/seen", post(mark_seen))
         .with_state(state);
+    if app_env.allows_cors() {
+        app = app.layer(middleware::from_fn(portal::app_env::development_cors));
+    }
     let listener = TcpListener::bind(&http_addr).await?;
     eprintln!("portal listening on {http_addr}");
     eprintln!("portal feed listening on {feed_addr}");

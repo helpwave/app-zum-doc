@@ -169,6 +169,7 @@ export type ApiClient = {
     kind: PatientRequestType,
     status: PatientRequestStatus,
     locale: AppLocale,
+    profileId?: string,
   }) => Promise<PracticeRequest>,
   uploadPracticePublicKey: (publicKey: string) => Promise<PracticeOnboardingStatus>,
 }

@@ -13,19 +13,50 @@ export type MlsSession = {
   groupId(): Uint8Array;
   keyPackage(): Uint8Array;
   sealRequest(practice: string, inboxPk: Uint8Array, text: string): Uint8Array;
-  join(welcome: Uint8Array): { group: Uint8Array; epoch: number };
-  encryptNote(text: string): { group: Uint8Array; epoch: number; message: Uint8Array };
+  join(welcome: Uint8Array, group?: Uint8Array): { group: Uint8Array; epoch: number };
+  encrypt?(group: Uint8Array, text: string): { epoch: number; message: Uint8Array };
+  encryptNote?(text: string): { group: Uint8Array; epoch: number; message: Uint8Array };
   decrypt(group: Uint8Array, message: Uint8Array): string;
 };
+
+export type StorageProvider = {
+  get(key: string): Promise<Uint8Array | null>;
+  put(key: string, value: Uint8Array): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(prefix: string): Promise<string[]>;
+};
+
+export type DataStore = StorageProvider;
+export type HighConfidentialityStore = StorageProvider;
+
+export type OfficeStores = {
+  data: DataStore;
+  secrets: HighConfidentialityStore;
+};
+
+export function createMemoryStore(): StorageProvider {
+  const records = new Map<string, Uint8Array>();
+  return {
+    async get(key) {
+      const value = records.get(key);
+      return value === undefined ? null : value.slice();
+    },
+    async put(key, value) {
+      records.set(key, value.slice());
+    },
+    async delete(key) {
+      records.delete(key);
+    },
+    async list(prefix) {
+      return [...records.keys()].filter((key) => key.startsWith(prefix)).sort();
+    },
+  };
+}
 
 export type ByteStream = {
   write(bytes: Uint8Array): void;
   onBytes(listener: (chunk: Uint8Array) => void): void;
   onEnd(listener: () => void): void;
-};
-
-export type Reply = {
-  text: string;
 };
 
 export type PracticeHit = {
@@ -36,25 +67,56 @@ export type PracticeHit = {
 };
 
 export type OfficeStatus = {
-  joined: boolean;
-  group: string | null;
-  saved: string | null;
-  practice: string | null;
-  name: string | null;
+  groups: GroupSummary[];
+};
+
+export type GroupSummary = {
+  group: string;
+  practice: string;
+  name: string;
+  address: string;
+  epoch: number;
+};
+
+export type GroupMessage = {
+  id: number;
+  direction: "in" | "out";
+  text: string;
+  at: number;
+};
+
+type StoredProfile = {
+  group: Uint8Array;
+  practice: string;
+  name: string;
+  address: string;
+  epoch: number;
+  nextMessageId: number;
+};
+
+type StoredGroupSecret = {
+  welcome: Uint8Array;
+  epoch: number;
+};
+
+type StoredDeviceSecret = {
+  device: Uint8Array;
+  member: Uint8Array;
+  keyPackage: Uint8Array;
+};
+
+type StoredMessage = {
+  id: number;
+  direction: "in" | "out";
+  text: string;
+  at: number;
+  cipher: Uint8Array;
 };
 
 export type Welcome = {
   group: Uint8Array;
   epoch: number;
   welcome: Uint8Array;
-};
-
-type StoredGroup = {
-  device: Uint8Array;
-  member: Uint8Array;
-  group: Uint8Array;
-  welcome: Uint8Array;
-  epoch: number;
 };
 
 type Frame =
@@ -75,12 +137,13 @@ export class OfficeError extends Error {
 
 export class Office {
   private relay: Relay | null = null;
-  private replies: Reply[] = [];
-  private saved: string | null = null;
-  private practice: string | null = null;
-  private practiceName: string | null = null;
+  private profiles = new Map<string, StoredProfile>();
+  private ready: Promise<void> | null = null;
+  private queue: Promise<void> = Promise.resolve();
   private welcomeQueued: Welcome | null = null;
   private welcomeNext: ((welcome: Welcome) => void) | null = null;
+  private pendingHit: PracticeHit | null = null;
+  private pendingRequestText: string | null = null;
 
   constructor(
     private readonly session: MlsSession,
@@ -90,22 +153,20 @@ export class Office {
       onItem: (group: Uint8Array, message: Uint8Array) => void,
       onWelcome: (welcome: Welcome) => void,
     ) => Promise<Relay>,
-    private readonly persist: (bytes: Uint8Array) => Promise<string>,
+    private readonly stores: OfficeStores,
   ) {}
 
-  status(): OfficeStatus {
-    const group = this.session.groupId();
-    return {
-      joined: this.session.isJoined(),
-      group: group.length === 16 ? hex(group) : null,
-      saved: this.saved,
-      practice: this.practice,
-      name: this.practiceName,
-    };
+  async load(): Promise<void> {
+    await this.ensureReady();
   }
 
-  listReplies(): Reply[] {
-    return this.replies.slice();
+  status(): OfficeStatus {
+    return { groups: this.groupSummaries() };
+  }
+
+  async groups(): Promise<GroupSummary[]> {
+    await this.ensureReady();
+    return this.groupSummaries();
   }
 
   async search(query: string): Promise<PracticeHit[]> {
@@ -119,57 +180,156 @@ export class Office {
     return body.hits ?? [];
   }
 
-  async selectPractice(hit: PracticeHit, text: string): Promise<OfficeStatus> {
-    const message = text.trim();
-    if (message.length === 0 || [...message].length > 4000) {
-      throw new OfficeError("message must be 1 to 4000 characters");
-    }
-    if (this.session.isJoined() && this.relay !== null) {
-      return this.status();
-    }
-    const sealed = this.session.sealRequest(hit.practice, fromHex(hit.inboxPk), message);
-    if (this.relay === null) {
-      await this.connectDevice();
-    }
-    const welcome = this.waitForWelcome();
-    await this.relay?.postInbox(hit.practice, sealed);
-    const granted = await withTimeout(welcome, "the practice did not open a group");
-    const stored: StoredGroup = {
-      device: this.session.deviceId(),
-      member: this.session.memberId(),
-      group: bytes(granted.group),
-      welcome: bytes(granted.welcome),
-      epoch: granted.epoch,
-    };
-    this.saved = await this.persist(new Uint8Array(cbor.encode(stored)));
-    this.session.join(bytes(granted.welcome));
-    this.practice = hit.practice;
-    this.practiceName = hit.name;
-    return this.status();
+  async prepareCommunicationRequest(hit: PracticeHit, text: string): Promise<Uint8Array> {
+    const message = checkedMessage(text);
+    return this.enqueue(async () => {
+      if (this.relay === null) {
+        await this.connectDevice().catch(() => undefined);
+      }
+      const sealed = this.session.sealRequest(hit.practice, fromHex(hit.inboxPk), message);
+      await this.saveDeviceSecret();
+      this.pendingHit = hit;
+      this.pendingRequestText = message;
+      const queued = this.welcomeQueued;
+      if (queued !== null) {
+        this.welcomeQueued = null;
+        await this.rememberGranted(hit, message, queued);
+      }
+      return sealed;
+    });
   }
 
-  async send(text: string): Promise<void> {
-    const message = text.trim();
-    if (message.length === 0 || [...message].length > 4000) {
-      throw new OfficeError("message must be 1 to 4000 characters");
+  async selectPractice(hit: PracticeHit, text: string): Promise<GroupSummary> {
+    const message = checkedMessage(text);
+    return this.enqueue(async () => {
+      const existing = [...this.profiles.values()].find((profile) => profile.practice === hit.practice);
+      if (existing !== undefined) {
+        return summaryOf(existing);
+      }
+      const sealed = this.session.sealRequest(hit.practice, fromHex(hit.inboxPk), message);
+      if (this.relay === null) {
+        await this.connectDevice();
+      }
+      const welcome = this.waitForWelcome();
+      await this.relay?.postInbox(hit.practice, sealed);
+      const granted = await withTimeout(welcome, "the practice did not open a group");
+      const group = bytes(granted.group);
+      if (group.length !== 16) {
+        throw new OfficeError("group id must be 16 bytes");
+      }
+      this.session.join(groupWelcome(granted.welcome), group);
+      const profile: StoredProfile = {
+        group,
+        practice: hit.practice,
+        name: hit.name,
+        address: hit.address,
+        epoch: granted.epoch,
+        nextMessageId: 1,
+      };
+      await this.saveDeviceSecret();
+      await this.saveGroupSecret(profile.group, { welcome: groupWelcome(granted.welcome), epoch: granted.epoch });
+      await this.saveProfile(profile);
+      await this.appendMessage(profile, {
+        direction: "out",
+        text: message,
+        at: Date.now(),
+        cipher: sealed,
+      });
+      return summaryOf(profile);
+    });
+  }
+
+  async encrypt(group: Uint8Array | string, text: string): Promise<GroupMessage> {
+    const message = checkedMessage(text);
+    const groupId = parseGroup(group);
+    return this.enqueue(async () => {
+      const profile = this.profile(groupId);
+      if (this.relay === null) {
+        await this.connectDevice();
+      }
+      const sealed = sealForGroup(this.session, groupId, message);
+      if (!sameBytes(sealed.group, groupId)) {
+        throw new OfficeError("encrypted message belongs to another group");
+      }
+      if (this.relay === null) {
+        throw new OfficeError("the practice relay is not connected");
+      }
+      await this.relay.send(sealed.group, sealed.epoch, sealed.message);
+      profile.epoch = sealed.epoch;
+      await this.saveProfile(profile);
+      const secret = await this.groupSecret(hex(groupId));
+      if (secret !== null) {
+        await this.saveGroupSecret(groupId, { welcome: groupWelcome(secret.welcome), epoch: sealed.epoch });
+      }
+      return this.appendMessage(profile, {
+        direction: "out",
+        text: message,
+        at: Date.now(),
+        cipher: sealed.message,
+      });
+    });
+  }
+
+  async decrypt(group: Uint8Array | string, message: Uint8Array): Promise<GroupMessage> {
+    const groupId = parseGroup(group);
+    const cipher = bytes(message);
+    return this.enqueue(async () => {
+      const text = this.session.decrypt(groupId, cipher);
+      const profile = this.profiles.get(hex(groupId)) ?? {
+        group: groupId,
+        practice: "",
+        name: "",
+        address: "",
+        epoch: 0,
+        nextMessageId: 1,
+      };
+      if (!this.profiles.has(hex(groupId))) {
+        await this.saveProfile(profile);
+      }
+      return this.appendMessage(profile, {
+        direction: "in",
+        text,
+        at: Date.now(),
+        cipher,
+      });
+    });
+  }
+
+  async loadMessages(group: Uint8Array | string): Promise<GroupMessage[]> {
+    const groupId = parseGroup(group);
+    await this.ensureReady();
+    const prefix = messagePrefix(hex(groupId));
+    const keys = await this.stores.data.list(prefix);
+    const messages: GroupMessage[] = [];
+    for (const key of keys) {
+      const stored = await this.readData<StoredMessage>(key);
+      if (stored !== null) {
+        messages.push(visibleMessage(stored));
+      }
     }
-    if (!this.session.isJoined() || this.relay === null) {
-      throw new OfficeError("the practice has not opened a group yet");
-    }
-    const sealed = this.session.encryptNote(message);
-    await this.relay.send(sealed.group, sealed.epoch, sealed.message);
+    messages.sort((left, right) => left.id - right.id);
+    return messages;
+  }
+
+  async deviceSecret(): Promise<StoredDeviceSecret | null> {
+    await this.ensureReady();
+    return this.readSecret<StoredDeviceSecret>(DEVICE_SECRET_KEY);
+  }
+
+  async groupSecret(group: Uint8Array | string): Promise<StoredGroupSecret | null> {
+    const groupId = parseGroup(group);
+    await this.ensureReady();
+    return this.readSecret<StoredGroupSecret>(secretKey(hex(groupId)));
   }
 
   private async connectDevice(): Promise<void> {
     this.relay = await this.openRelay(
       this.session.deviceId(),
       (group, message) => {
-        try {
-          this.replies.push({ text: this.session.decrypt(group, message) });
-        } catch (err) {
+        void this.decrypt(group, message).catch((err: unknown) => {
           const detail = err instanceof Error ? err.message : "could not decrypt the reply";
           console.error(`patient decrypt: ${detail}`);
-        }
+        });
       },
       (welcome) => {
         if (this.welcomeNext !== null) {
@@ -178,9 +338,129 @@ export class Office {
           resolve(welcome);
           return;
         }
+        const hit = this.pendingHit;
+        const text = this.pendingRequestText;
+        if (hit !== null && text !== null) {
+          this.pendingHit = null;
+          this.pendingRequestText = null;
+          void this.enqueue(async () => {
+            await this.rememberGranted(hit, text, welcome);
+          });
+          return;
+        }
         this.welcomeQueued = welcome;
       },
     );
+    await this.saveDeviceSecret();
+  }
+
+  private enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(async () => {
+      await this.ensureReady();
+      return job();
+    });
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private ensureReady(): Promise<void> {
+    if (this.ready === null) {
+      this.ready = this.restore();
+    }
+    return this.ready;
+  }
+
+  private async restore(): Promise<void> {
+    const keys = await this.stores.data.list(PROFILE_PREFIX);
+    for (const key of keys) {
+      const profile = await this.readData<StoredProfile>(key);
+      if (profile !== null && bytes(profile.group).length === 16) {
+        profile.group = bytes(profile.group);
+        this.profiles.set(hex(profile.group), profile);
+      }
+    }
+  }
+
+  private async rememberGranted(hit: PracticeHit, text: string, granted: Welcome): Promise<void> {
+    const group = bytes(granted.group);
+    if (group.length !== 16) {
+      throw new OfficeError("group id must be 16 bytes");
+    }
+    const existing = [...this.profiles.values()].find((profile) => profile.practice === hit.practice);
+    if (existing !== undefined) {
+      return;
+    }
+    this.session.join(groupWelcome(granted.welcome), group);
+    const profile: StoredProfile = {
+      group,
+      practice: hit.practice,
+      name: hit.name,
+      address: hit.address,
+      epoch: granted.epoch,
+      nextMessageId: 1,
+    };
+    await this.saveDeviceSecret();
+    await this.saveGroupSecret(profile.group, { welcome: groupWelcome(granted.welcome), epoch: granted.epoch });
+    await this.saveProfile(profile);
+    await this.appendMessage(profile, {
+      direction: "out",
+      text,
+      at: Date.now(),
+      cipher: new Uint8Array(),
+    });
+  }
+
+  private profile(group: Uint8Array): StoredProfile {
+    const profile = this.profiles.get(hex(group));
+    if (profile === undefined) {
+      throw new OfficeError("group was not found");
+    }
+    return profile;
+  }
+
+  private groupSummaries(): GroupSummary[] {
+    return [...this.profiles.values()]
+      .map(summaryOf)
+      .sort((left, right) => left.name.localeCompare(right.name) || left.group.localeCompare(right.group));
+  }
+
+  private async saveDeviceSecret(): Promise<void> {
+    const secret: StoredDeviceSecret = {
+      device: bytes(this.session.deviceId()),
+      member: bytes(this.session.memberId()),
+      keyPackage: bytes(this.session.keyPackage()),
+    };
+    await this.stores.secrets.put(DEVICE_SECRET_KEY, encodeRecord(secret));
+  }
+
+  private async saveGroupSecret(group: Uint8Array, secret: StoredGroupSecret): Promise<void> {
+    await this.stores.secrets.put(secretKey(hex(group)), encodeRecord(secret));
+  }
+
+  private async saveProfile(profile: StoredProfile): Promise<void> {
+    this.profiles.set(hex(profile.group), profile);
+    await this.stores.data.put(profileKey(hex(profile.group)), encodeRecord(profile));
+  }
+
+  private async appendMessage(profile: StoredProfile, message: Omit<StoredMessage, "id">): Promise<GroupMessage> {
+    const stored: StoredMessage = { id: profile.nextMessageId, ...message };
+    profile.nextMessageId += 1;
+    await this.stores.data.put(messageKey(hex(profile.group), stored.id), encodeRecord(stored));
+    await this.saveProfile(profile);
+    return visibleMessage(stored);
+  }
+
+  private async readData<T>(key: string): Promise<T | null> {
+    const value = await this.stores.data.get(key);
+    return value === null ? null : decodeRecord<T>(value);
+  }
+
+  private async readSecret<T>(key: string): Promise<T | null> {
+    const value = await this.stores.secrets.get(key);
+    return value === null ? null : decodeRecord<T>(value);
   }
 
   private waitForWelcome(): Promise<Welcome> {
@@ -309,19 +589,115 @@ function bytes(value: Uint8Array): Uint8Array {
   return value instanceof Uint8Array ? value : new Uint8Array(value);
 }
 
+const DEVICE_SECRET_KEY = "device";
+const PROFILE_PREFIX = "profile/";
+const MESSAGE_PREFIX = "messages/";
+const SECRET_PREFIX = "group/";
+
+function checkedMessage(text: string): string {
+  const message = text.trim();
+  if (message.length === 0 || [...message].length > 4000) {
+    throw new OfficeError("message must be 1 to 4000 characters");
+  }
+  return message;
+}
+
+function summaryOf(profile: StoredProfile): GroupSummary {
+  return {
+    group: hex(profile.group),
+    practice: profile.practice,
+    name: profile.name,
+    address: profile.address,
+    epoch: profile.epoch,
+  };
+}
+
+function groupWelcome(welcome: Uint8Array): Uint8Array {
+  return bytes(welcome);
+}
+
+function sealForGroup(session: MlsSession, group: Uint8Array, text: string): { group: Uint8Array; epoch: number; message: Uint8Array } {
+  if (session.encrypt !== undefined) {
+    const sealed = session.encrypt(group, text);
+    return { group, epoch: sealed.epoch, message: sealed.message };
+  }
+  if (session.encryptNote === undefined) {
+    throw new OfficeError("the session cannot encrypt");
+  }
+  if (!sameBytes(bytes(session.groupId()), group)) {
+    throw new OfficeError("the session is joined to a different group");
+  }
+  return session.encryptNote(text);
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  return left.every((byte, index) => byte === right[index]);
+}
+
+function parseGroup(group: Uint8Array | string): Uint8Array {
+  if (typeof group === "string") {
+    return fromHexBytes(group, 16);
+  }
+  const value = bytes(group);
+  if (value.length !== 16) {
+    throw new OfficeError("group id must be 16 bytes");
+  }
+  return value;
+}
+
+function profileKey(group: string): string {
+  return `${PROFILE_PREFIX}${group}`;
+}
+
+function messagePrefix(group: string): string {
+  return `${MESSAGE_PREFIX}${group}/`;
+}
+
+function messageKey(group: string, id: number): string {
+  return `${messagePrefix(group)}${id.toString().padStart(8, "0")}`;
+}
+
+function secretKey(group: string): string {
+  return `${SECRET_PREFIX}${group}`;
+}
+
+function visibleMessage(message: StoredMessage): GroupMessage {
+  return {
+    id: message.id,
+    direction: message.direction,
+    text: message.text,
+    at: message.at,
+  };
+}
+
+function encodeRecord(value: unknown): Uint8Array {
+  return new Uint8Array(cbor.encode(value));
+}
+
+function decodeRecord<T>(value: Uint8Array): T {
+  return cbor.decode(value) as T;
+}
+
 function hex(value: Uint8Array): string {
   return [...value].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function fromHex(value: string): Uint8Array {
-  if (value.length !== 64) {
-    throw new OfficeError("inbox key must be 32 bytes");
+  return fromHexBytes(value, 32, "inbox key must be 32 bytes");
+}
+
+function fromHexBytes(value: string, size: number, message = "group id must be 16 bytes"): Uint8Array {
+  if (value.length !== size * 2) {
+    throw new OfficeError(message);
   }
-  const out = new Uint8Array(32);
+  const out = new Uint8Array(size);
   for (let index = 0; index < out.length; index += 1) {
     const byte = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
     if (Number.isNaN(byte)) {
-      throw new OfficeError("inbox key must be hex");
+      throw new OfficeError(message);
     }
     out[index] = byte;
   }

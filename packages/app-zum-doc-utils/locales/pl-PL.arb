@@ -172,6 +172,11 @@
   "sickNote": "Zwolnienie lekarskie",
   "loadingAppointment": "Ładowanie wizyty…",
   "openChat": "Otwórz czat",
+  "communicationPermissionTitle": "Zgoda na komunikację",
+  "communicationPermissionMessage": "Możesz poprosić o zgodę na komunikację z tą praktyką.",
+  "askCommunicationPermission": "Poproś o zgodę",
+  "communicationRequestPendingTitle": "Prośba o komunikację",
+  "communicationRequestPendingMessage": "Prośba jest nadal przetwarzana albo została odrzucona.",
   "noTimeSlots": "Brak wolnych terminów w tym dniu.",
   "patientRequestStatus": "{status, select, requested{Wysłano} inProgress{W trakcie realizacji} confirmed{Potwierdzono} ready{Gotowe do odbioru} completed{Zakończono} cancelled{Anulowano} other{}}",
   "@patientRequestStatus": {

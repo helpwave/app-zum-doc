@@ -1,0 +1,9 @@
+DROP TABLE insurers;
+DROP TABLE roster_entries;
+DROP TABLE specializations;
+DROP TABLE practice_requests;
+DROP TABLE offices;
+DROP TABLE conversation_messages;
+DROP TABLE conversations;
+DROP TABLE patients;
+DROP TABLE portal_settings;

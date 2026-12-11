@@ -1331,6 +1331,7 @@ export function createMockApiClient(
     kind: PatientRequestType,
     status: PatientRequestStatus,
     locale: AppLocale,
+    profileId?: string,
   }): Promise<PracticeRequest> {
     return withMockLatency(() => {
       if (params.kind === 'appointment') {
@@ -1365,6 +1366,10 @@ export function createMockApiClient(
         prescriptionsState = prescriptionsState.map((item) =>
           item.id === params.id ? prescription : item)
         return toPracticeRequest(toPrescription(prescription, params.locale))
+      }
+
+      if (params.kind === 'chat') {
+        throw new Error('Anfrage nicht gefunden.')
       }
 
       const existing = referralsState.find((item) => item.id === params.id)

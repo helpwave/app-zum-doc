@@ -1,0 +1,16 @@
+services:
+  medical-product-search-postgres:
+    ports:
+      - "5432:5432"
+
+  portal-seed:
+    build:
+      context: .
+      dockerfile: examples/portal-seed/Dockerfile
+    environment:
+      DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
+      SEED_PATH: /seed.json
+    depends_on:
+      portal-postgres:
+        condition: service_healthy
+    restart: "no"

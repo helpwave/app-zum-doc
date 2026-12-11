@@ -22,6 +22,9 @@ export function typeChipColor(kind: PatientRequestType): ChipColor {
   if (kind === 'prescription') {
     return 'primary'
   }
+  if (kind === 'chat') {
+    return 'secondary'
+  }
   return 'neutral'
 }
 

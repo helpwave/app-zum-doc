@@ -2,8 +2,11 @@ use std::env;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+
+mod app_env;
 use directory::{Directory, DirectoryError, PageRequest, Practice};
 use serde::Deserialize;
 use tokio::net::TcpListener;
@@ -23,17 +26,22 @@ struct Problem {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let app_env = app_env::AppEnv::load();
+    app_env::warn_if_development(app_env);
     let address = env::var("DIRECTORY_ADDR").unwrap_or_else(|_| "127.0.0.1:7402".to_string());
     let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
         "postgres://directory:directory@127.0.0.1:5432/directory".to_string()
     });
     let directory = Directory::connect(&database_url)?;
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/practices", post(register))
         .route("/v1/practices/{id}", get(read_practice))
         .route("/v1/search", get(search))
         .with_state(directory);
+    if app_env.allows_cors() {
+        app = app.layer(middleware::from_fn(app_env::development_cors));
+    }
     let listener = TcpListener::bind(&address).await?;
     eprintln!("directory listening on {address}");
     axum::serve(listener, app).await?;

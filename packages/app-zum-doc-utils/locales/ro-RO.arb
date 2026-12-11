@@ -172,6 +172,11 @@
   "sickNote": "Concediu medical",
   "loadingAppointment": "Se încarcă programarea…",
   "openChat": "Deschideți conversația",
+  "communicationPermissionTitle": "Permisiune de comunicare",
+  "communicationPermissionMessage": "Poți cere permisiunea de a comunica cu acest cabinet.",
+  "askCommunicationPermission": "Cere permisiunea",
+  "communicationRequestPendingTitle": "Cerere de comunicare",
+  "communicationRequestPendingMessage": "Cererea este încă în curs de procesare sau a fost refuzată.",
   "noTimeSlots": "Nu există programări disponibile în această zi.",
   "patientRequestStatus": "{status, select, requested{Solicitat} inProgress{În curs de procesare} confirmed{Confirmat} ready{Gata de ridicare} completed{Finalizat} cancelled{Anulat} other{}}",
   "@patientRequestStatus": {

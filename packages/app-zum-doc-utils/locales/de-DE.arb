@@ -172,6 +172,11 @@
   "sickNote": "Krankmeldung",
   "loadingAppointment": "Termin wird geladen…",
   "openChat": "Chat öffnen",
+  "communicationPermissionTitle": "Kommunikationserlaubnis",
+  "communicationPermissionMessage": "Du kannst um Erlaubnis bitten, mit dieser Praxis zu kommunizieren.",
+  "askCommunicationPermission": "Um Erlaubnis bitten",
+  "communicationRequestPendingTitle": "Kommunikationsanfrage",
+  "communicationRequestPendingMessage": "Die Anfrage wird noch bearbeitet oder wurde abgelehnt.",
   "noTimeSlots": "Keine Termine an diesem Tag.",
   "patientRequestStatus": "{status, select, requested{Angefragt} inProgress{In Bearbeitung} confirmed{Bestätigt} ready{Abholbereit} completed{Abgeschlossen} cancelled{Storniert} other{}}",
   "@patientRequestStatus": {

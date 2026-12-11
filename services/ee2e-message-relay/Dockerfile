@@ -6,7 +6,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY migrations ./migrations
-RUN cargo build --release --locked --bin ee2e-message-relay
+RUN cargo build --release --locked --bin ee2e-message-relay --features server
 
 FROM debian:bookworm-slim
 RUN apt-get update \
