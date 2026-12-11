@@ -1,3 +1,4 @@
+import '@/lib/portal-api'
 import Head from 'next/head'
 import type { AppProps } from 'next/app'
 import { QueryClientProvider } from '@tanstack/react-query'

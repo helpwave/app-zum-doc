@@ -1,0 +1,300 @@
+use std::env;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use ee2e_message_relay::{RelayClient, Role};
+use portal::board::{Board, ChatMessage, InboxMessage, Summary};
+use portal::{inbox_key_path, load_inbox_key, required_practice_id, InboxClient, PracticeSession};
+use serde::Serialize;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Mutex;
+
+struct Portal {
+    session: Mutex<PracticeSession>,
+    relay: RelayClient,
+    board: Board,
+}
+
+#[derive(Serialize)]
+struct Registration<'a> {
+    practice: &'a str,
+    name: &'a str,
+    address: &'a str,
+    #[serde(rename = "inboxPk")]
+    inbox_pk: String,
+}
+
+#[derive(Serialize)]
+struct MessageList<T> {
+    messages: Vec<T>,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let relay_addr = env::var("RELAY_ADDR").unwrap_or_else(|_| "127.0.0.1:7400".to_string());
+    let http_addr = env::var("PORTAL_ADDR").unwrap_or_else(|_| "127.0.0.1:7401".to_string());
+    let feed_addr = env::var("PORTAL_FEED_ADDR").unwrap_or_else(|_| "127.0.0.1:7403".to_string());
+    let directory_url = env::var("DIRECTORY_URL").unwrap_or_else(|_| "http://127.0.0.1:7402".to_string());
+    let practice_id = required_practice_id()?;
+    let practice_name = env::var("PRACTICE_NAME").unwrap_or_else(|_| "Doctor's office".to_string());
+    let practice_address = env::var("PRACTICE_ADDRESS").unwrap_or_else(|_| "Friedrichstrasse 100, Berlin".to_string());
+    let inbox_key = load_inbox_key(&inbox_key_path()?)?;
+    let inbox_pk = hex(&inbox_key.public_key());
+    let session = PracticeSession::open(practice_id.clone(), inbox_key)?;
+    let portal_id = session.portal_id();
+    let (relay, mut items, _welcomes) = connect_relay(&relay_addr, portal_id).await?;
+    register_directory(&directory_url, &practice_id, &practice_name, &practice_address, &inbox_pk).await?;
+    let state = Arc::new(Portal {
+        session: Mutex::new(session),
+        relay,
+        board: Board::default(),
+    });
+    let reader = state.clone();
+    tokio::spawn(async move {
+        while let Some(incoming) = items.recv().await {
+            let handled = reader.session.lock().await.handle_application(&incoming.group, &incoming.message);
+            match handled {
+                Ok(Some(handled)) => {
+                    reader.board.add_chat(&incoming.group, "incoming", &handled.text).await;
+                    if let Err(err) = reader
+                        .relay
+                        .send_message(handled.reply.group.clone(), handled.reply.epoch, handled.reply.message)
+                        .await
+                    {
+                        eprintln!("portal echo: {err}");
+                        continue;
+                    }
+                    let reply = format!("{}{}", portal::ECHO_PREFIX, handled.text);
+                    reader.board.add_chat(&handled.reply.group, "outgoing", &reply).await;
+                }
+                Ok(None) => {}
+                Err(err) => eprintln!("portal message: {err}"),
+            }
+        }
+        eprintln!("portal relay stream ended");
+    });
+    let fetcher = state.clone();
+    let inbox_practice = practice_id.clone();
+    tokio::spawn(async move {
+        let inbox = InboxClient::from_env();
+        let mut cursor = 0i64;
+        loop {
+            match inbox.messages(&inbox_practice, cursor).await {
+                Ok(messages) if !messages.is_empty() => {
+                    for message in messages {
+                        accept_inbox(&fetcher, &message.cipher).await;
+                        if let Err(err) = inbox.mark_read(&inbox_practice, message.id).await {
+                            eprintln!("portal inbox read: {err}");
+                        }
+                        cursor = message.id;
+                    }
+                }
+                Ok(_) => match inbox.subscribe(&inbox_practice, cursor).await {
+                    Ok(mut subscription) => {
+                        while let Ok(Some(message)) = subscription.next_message().await {
+                            accept_inbox(&fetcher, &message.cipher).await;
+                            if let Err(err) = inbox.mark_read(&inbox_practice, message.id).await {
+                                eprintln!("portal inbox read: {err}");
+                            }
+                            cursor = message.id;
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("portal inbox subscribe: {err}");
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                },
+                Err(err) => {
+                    eprintln!("portal inbox fetch: {err}");
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+            }
+        }
+    });
+    let feed = state.clone();
+    let feed_bind = feed_addr.clone();
+    tokio::spawn(async move {
+        if let Err(err) = serve_feed(&feed_bind, feed).await {
+            eprintln!("portal feed: {err}");
+        }
+    });
+    let app = Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/v1/summary", get(summary))
+        .route("/v1/inbox", get(inbox))
+        .route("/v1/chats", get(chats))
+        .route("/v1/chats/seen", post(mark_seen))
+        .with_state(state);
+    let listener = TcpListener::bind(&http_addr).await?;
+    eprintln!("portal listening on {http_addr}");
+    eprintln!("portal feed listening on {feed_addr}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn connect_relay(
+    addr: &str,
+    portal_id: [u8; 16],
+) -> Result<
+    (
+        RelayClient,
+        tokio::sync::mpsc::Receiver<ee2e_message_relay::Incoming>,
+        tokio::sync::mpsc::Receiver<ee2e_message_relay::Welcome>,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    loop {
+        match RelayClient::connect(addr, Role::Portal, portal_id.to_vec()).await {
+            Ok(connected) => return Ok(connected),
+            Err(err) => {
+                eprintln!("portal waiting for message broker: {err}");
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        }
+    }
+}
+
+async fn register_directory(
+    url: &str,
+    practice_id: &str,
+    name: &str,
+    address: &str,
+    inbox_pk: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let client = reqwest::Client::new();
+    let endpoint = format!("{}/v1/practices", url.trim_end_matches('/'));
+    let body = Registration {
+        practice: practice_id,
+        name,
+        address,
+        inbox_pk: inbox_pk.to_string(),
+    };
+    loop {
+        match client.post(&endpoint).json(&body).send().await {
+            Ok(response) if response.status().is_success() => {
+                eprintln!("portal registered {practice_id} with the directory");
+                return Ok(());
+            }
+            Ok(response) => {
+                eprintln!("portal directory returned {}", response.status());
+            }
+            Err(err) => eprintln!("portal waiting for directory: {err}"),
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
+async fn accept_inbox(portal: &Portal, sealed: &[u8]) {
+    let opened = {
+        let mut session = portal.session.lock().await;
+        let request = match session.open_request(sealed) {
+            Ok(request) => request,
+            Err(err) => {
+                eprintln!("portal inbox: {err}");
+                return;
+            }
+        };
+        let Ok(device) = <[u8; 16]>::try_from(request.device.as_slice()) else {
+            eprintln!("portal inbox: device id must be 16 bytes");
+            return;
+        };
+        let text = request.text.clone();
+        let id = hex(&request.id);
+        let at = request.ts;
+        match session.admit(device, &request.kp) {
+            Ok(admitted) => (device, text, id, at, admitted),
+            Err(err) => {
+                eprintln!("portal inbox: {err}");
+                return;
+            }
+        }
+    };
+    let (device, text, id, at, admitted) = opened;
+    if let Err(err) = portal
+        .relay
+        .register_group(admitted.group.clone(), admitted.epoch, vec![device.to_vec()])
+        .await
+    {
+        eprintln!("portal group: {err}");
+        return;
+    }
+    if let Err(err) = portal
+        .relay
+        .grant(device.to_vec(), admitted.group.clone(), admitted.epoch, admitted.welcome)
+        .await
+    {
+        eprintln!("portal welcome: {err}");
+        return;
+    }
+    portal.board.add_inbox(id, text, at).await;
+}
+
+async fn summary(State(portal): State<Arc<Portal>>) -> Json<Summary> {
+    Json(portal.board.summary().await)
+}
+
+async fn inbox(State(portal): State<Arc<Portal>>) -> Json<MessageList<InboxMessage>> {
+    Json(MessageList {
+        messages: portal.board.inbox().await,
+    })
+}
+
+async fn chats(State(portal): State<Arc<Portal>>) -> Json<MessageList<ChatMessage>> {
+    Json(MessageList {
+        messages: portal.board.chats().await,
+    })
+}
+
+async fn mark_seen(State(portal): State<Arc<Portal>>) -> Json<Summary> {
+    Json(portal.board.mark_chats_seen().await)
+}
+
+async fn serve_feed(addr: &str, portal: Arc<Portal>) -> Result<(), Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind(addr).await?;
+    loop {
+        let (socket, _) = listener.accept().await?;
+        socket.set_nodelay(true)?;
+        let portal = portal.clone();
+        tokio::spawn(async move {
+            if let Err(err) = feed_connection(socket, portal).await {
+                eprintln!("portal feed connection: {err}");
+            }
+        });
+    }
+}
+
+async fn feed_connection(socket: TcpStream, portal: Arc<Portal>) -> std::io::Result<()> {
+    let (snapshot, mut events) = portal.board.subscribe().await;
+    let (_read, mut write) = socket.into_split();
+    write_line(&mut write, &snapshot).await?;
+    while let Some(line) = events.recv().await {
+        if write_line(&mut write, &line).await.is_err() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+async fn write_line<W>(write: &mut W, line: &str) -> std::io::Result<()>
+where
+    W: AsyncWrite + Unpin,
+{
+    write.write_all(line.as_bytes()).await?;
+    write.write_all(b"\n").await?;
+    write.flush().await?;
+    Ok(())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}

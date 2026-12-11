@@ -2,6 +2,7 @@ packages:
   - "apps/*"
   - "packages/*"
 allowBuilds:
+  cbor-extract: true
   unrs-resolver: true
   "@parcel/watcher": true
   sharp: true

@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "clean": "rm -rf node_modules .next out",
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack --port ${PORT:-3000} --hostname ${ADMINISTRATION_HOST:-0.0.0.0}",
     "build-intl": "build-intl --force -i ./locales -o ./i18n/translations.ts -n administrationTranslation",
     "build": "pnpm run build-intl && next build",
     "start": "npx serve out",

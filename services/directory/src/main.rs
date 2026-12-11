@@ -1,0 +1,95 @@
+use std::env;
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use directory::{Directory, DirectoryError, PageRequest, Practice};
+use serde::Deserialize;
+use tokio::net::TcpListener;
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    page: Option<i64>,
+    #[serde(rename = "pageSize", alias = "page_size")]
+    page_size: Option<i64>,
+}
+
+#[derive(serde::Serialize)]
+struct Problem {
+    error: String,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let address = env::var("DIRECTORY_ADDR").unwrap_or_else(|_| "127.0.0.1:7402".to_string());
+    let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://directory:directory@127.0.0.1:5432/directory".to_string()
+    });
+    let directory = Directory::connect(&database_url)?;
+    let app = Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/v1/practices", post(register))
+        .route("/v1/practices/{id}", get(read_practice))
+        .route("/v1/search", get(search))
+        .with_state(directory);
+    let listener = TcpListener::bind(&address).await?;
+    eprintln!("directory listening on {address}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn register(
+    State(directory): State<Directory>,
+    Json(practice): Json<Practice>,
+) -> Result<Json<Practice>, (StatusCode, Json<Problem>)> {
+    blocking(move || directory.register(practice)).await.map(Json)
+}
+
+async fn read_practice(
+    State(directory): State<Directory>,
+    Path(id): Path<String>,
+) -> Result<Json<Practice>, (StatusCode, Json<Problem>)> {
+    match blocking(move || directory.read(&id)).await? {
+        Some(practice) => Ok(Json(practice)),
+        None => Err((
+            StatusCode::NOT_FOUND,
+            Json(Problem {
+                error: "practice was not found".to_string(),
+            }),
+        )),
+    }
+}
+
+async fn search(
+    State(directory): State<Directory>,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<directory::SearchPage>, (StatusCode, Json<Problem>)> {
+    let page = PageRequest::parse(query.page, query.page_size).map_err(bad_request)?;
+    blocking(move || directory.search(&query.q, page)).await.map(Json)
+}
+
+async fn blocking<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, DirectoryError> + Send + 'static,
+) -> Result<T, (StatusCode, Json<Problem>)> {
+    match tokio::task::spawn_blocking(job).await {
+        Ok(result) => result.map_err(map_error),
+        Err(_) => Err(unavailable("directory is unavailable".to_string())),
+    }
+}
+
+fn map_error(error: DirectoryError) -> (StatusCode, Json<Problem>) {
+    match error {
+        DirectoryError::Invalid(message) => bad_request(message),
+        DirectoryError::Unavailable(message) => unavailable(message),
+    }
+}
+
+fn bad_request(error: String) -> (StatusCode, Json<Problem>) {
+    (StatusCode::BAD_REQUEST, Json(Problem { error }))
+}
+
+fn unavailable(error: String) -> (StatusCode, Json<Problem>) {
+    (StatusCode::INTERNAL_SERVER_ERROR, Json(Problem { error }))
+}

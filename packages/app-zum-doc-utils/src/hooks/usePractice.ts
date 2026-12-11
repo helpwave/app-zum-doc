@@ -61,7 +61,7 @@ export function usePracticePatients(
   return useQuery({
     ...options,
     queryKey: practiceKeys.patients,
-    queryFn: client.fetchPracticePatients,
+    queryFn: () => client.fetchPracticePatients(),
   })
 }
 
@@ -265,7 +265,7 @@ export function usePracticeConversations(
   return useQuery({
     ...options,
     queryKey: practiceConversationKeys.list,
-    queryFn: client.fetchPracticeConversations,
+    queryFn: () => client.fetchPracticeConversations(),
   })
 }
 

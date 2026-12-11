@@ -1,7 +1,7 @@
 name: medical-product-search
 
 services:
-  postgres:
+  medical-product-search-postgres:
     image: postgres:16-bookworm
     environment:
       POSTGRES_USER: medical_product_search
@@ -15,16 +15,97 @@ services:
     volumes:
       - medical-product-search-postgres:/var/lib/postgresql/data
 
+  inbox-postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: inbox
+      POSTGRES_DB: inbox
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inbox -d inbox"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - inbox-postgres:/var/lib/postgresql/data
+
+  ee2e-message-relay-postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: ee2e_message_relay
+      POSTGRES_PASSWORD: ee2e_message_relay
+      POSTGRES_DB: ee2e_message_relay
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ee2e_message_relay -d ee2e_message_relay"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - ee2e-message-relay-postgres:/var/lib/postgresql/data
+
+  directory-postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: directory
+      POSTGRES_PASSWORD: directory
+      POSTGRES_DB: directory
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U directory -d directory"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - directory-postgres:/var/lib/postgresql/data
+
   medical-product-search:
     image: ghcr.io/helpwave/app-zum-doc/medical-product-search:latest
     depends_on:
-      postgres:
+      medical-product-search-postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://medical_product_search:medical_product_search@postgres:5432/medical_product_search
+      DATABASE_URL: postgres://medical_product_search:medical_product_search@medical-product-search-postgres:5432/medical_product_search
       BIND: 0.0.0.0:8080
     ports:
       - "8080:8080"
 
+  inbox-server:
+    build:
+      context: ./services/inbox-server
+    environment:
+      INBOX_ADDR: 0.0.0.0:7404
+      DATABASE_URL: postgres://inbox:inbox@inbox-postgres:5432/inbox
+    ports:
+      - "7404:7404"
+    depends_on:
+      inbox-postgres:
+        condition: service_healthy
+
+  ee2e-message-relay:
+    build:
+      context: ./services/ee2e-message-relay
+    environment:
+      RELAY_ADDR: 0.0.0.0:7400
+      DATABASE_URL: postgres://ee2e_message_relay:ee2e_message_relay@ee2e-message-relay-postgres:5432/ee2e_message_relay
+    ports:
+      - "7400:7400"
+    depends_on:
+      ee2e-message-relay-postgres:
+        condition: service_healthy
+
+  directory:
+    build:
+      context: ./services/directory
+    environment:
+      DIRECTORY_ADDR: 0.0.0.0:7402
+      DATABASE_URL: postgres://directory:directory@directory-postgres:5432/directory
+    ports:
+      - "7402:7402"
+    depends_on:
+      directory-postgres:
+        condition: service_healthy
+
 volumes:
   medical-product-search-postgres:
+  inbox-postgres:
+  ee2e-message-relay-postgres:
+  directory-postgres:
