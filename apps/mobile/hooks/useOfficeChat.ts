@@ -19,8 +19,10 @@ function messageOf(group: string, message: GroupMessage): TextMessage {
 export function useOfficeConversations() {
   return useQuery({
     queryKey: officeGroupsKey,
+    refetchInterval: 2000,
     queryFn: async (): Promise<ConversationPreview[]> => {
       const office = await getOffice()
+      await office.syncPortal()
       const groups = await office.groups()
       return Promise.all(groups.map(async (group) => {
         const messages = await office.loadMessages(group.group)
@@ -50,11 +52,13 @@ export function useOfficeMessages(group: string | null) {
   return useQuery({
     queryKey: ["office", "messages", group],
     enabled: group !== null,
+    refetchInterval: group !== null ? 2000 : false,
     queryFn: async (): Promise<TextMessage[]> => {
       if (group === null) {
         return []
       }
       const office = await getOffice()
+      await office.syncPortal()
       const messages = await office.loadMessages(group)
       return messages.map((message) => messageOf(group, message))
     },

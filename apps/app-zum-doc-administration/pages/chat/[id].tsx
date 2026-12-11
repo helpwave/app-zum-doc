@@ -65,6 +65,7 @@ const ChatThreadPage: NextPage = () => {
   const markedReadFor = useRef<string | null>(null)
   const conversationsQuery = usePracticeConversations({
     enabled: routeId.length > 0,
+    refetchInterval: 2000,
   })
   const conversationId = useMemo(() => {
     const conversations = conversationsQuery.data
@@ -82,6 +83,7 @@ const ChatThreadPage: NextPage = () => {
   const messagesQuery = usePracticeMessages({
     parameters: conversationId ? { conversationId } : undefined,
     enabled: conversationId != null,
+    refetchInterval: 2000,
   })
   const markRead = useMarkPracticeConversationRead()
   const sendMessage = useSendPracticeMessage({ conversationId: conversationId ?? '' })

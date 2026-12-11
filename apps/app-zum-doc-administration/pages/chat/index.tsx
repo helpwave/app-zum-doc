@@ -11,7 +11,7 @@ const ChatListPage: NextPage = () => {
   const t = useAdministrationTranslation()
   const { locale: localizationLocale } = useLocale()
   const locale = toAppLocale(localizationLocale)
-  const conversationsQuery = usePracticeConversations()
+  const conversationsQuery = usePracticeConversations({ refetchInterval: 2000 })
 
   return (
     <Page pageTitle={titleWrapper(t('chatsTitle'))} noScrolling>

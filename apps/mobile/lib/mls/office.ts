@@ -7,6 +7,7 @@ import { DeviceSession } from "@/lib/mls/session"
 
 const directoryUrl = process.env.EXPO_PUBLIC_DIRECTORY_URL ?? "http://127.0.0.1:7402"
 const inboxUrl = process.env.EXPO_PUBLIC_INBOX_URL ?? "http://127.0.0.1:7404"
+const portalUrl = process.env.EXPO_PUBLIC_PORTAL_URL ?? "http://127.0.0.1:7401"
 const relayHost = process.env.EXPO_PUBLIC_RELAY_HOST ?? "127.0.0.1"
 const relayPort = Number(process.env.EXPO_PUBLIC_RELAY_PORT ?? "7400")
 const communicationRequestText = "Please allow me to communicate. This request includes my key for that conversation."
@@ -20,6 +21,7 @@ async function openOffice(): Promise<{ office: Office, session: DeviceSession }>
     directoryUrl,
     openTcpRelay(relayHost, relayPort),
     createPlatformStores(),
+    portalUrl,
   )
   await office.load()
   const device = await office.deviceSecret()
@@ -42,6 +44,7 @@ export async function getOffice(): Promise<Office> {
 
 export async function practiceGroupId(doctorId: string, name: string): Promise<string | null> {
   const office = await getOffice()
+  await office.syncPortal()
   const groups = await office.groups()
   const direct = groups.find((group) => group.practice === doctorId || group.name === name)
   if (direct !== undefined) {

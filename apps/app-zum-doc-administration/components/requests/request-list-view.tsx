@@ -41,6 +41,7 @@ export function RequestListView({
       locale,
       kind,
     },
+    refetchInterval: 2000,
   })
 
   const requests = useMemo(() => {

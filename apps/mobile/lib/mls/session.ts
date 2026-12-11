@@ -78,9 +78,7 @@ export class DeviceSession implements MlsSession {
     }
     const nonce = randomBytes(12)
     const message = concat([nonce, gcm(state.key, nonce).encrypt(utf8ToBytes(text))])
-    const epoch = state.epoch
-    state.epoch += 1
-    return { epoch, message }
+    return { epoch: state.epoch, message }
   }
 
   decrypt(group: Uint8Array, message: Uint8Array): string {

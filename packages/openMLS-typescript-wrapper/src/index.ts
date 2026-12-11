@@ -92,6 +92,7 @@ type StoredProfile = {
   address: string;
   epoch: number;
   nextMessageId: number;
+  portalCursor?: string;
 };
 
 type StoredGroupSecret = {
@@ -144,6 +145,7 @@ export class Office {
   private welcomeNext: ((welcome: Welcome) => void) | null = null;
   private pendingHit: PracticeHit | null = null;
   private pendingRequestText: string | null = null;
+  private syncing: Promise<void> | null = null;
 
   constructor(
     private readonly session: MlsSession,
@@ -154,6 +156,7 @@ export class Office {
       onWelcome: (welcome: Welcome) => void,
     ) => Promise<Relay>,
     private readonly stores: OfficeStores,
+    private readonly portalUrl = "",
   ) {}
 
   async load(): Promise<void> {
@@ -239,22 +242,51 @@ export class Office {
     });
   }
 
+  async syncPortal(): Promise<void> {
+    if (this.portalUrl === "") {
+      return;
+    }
+    if (this.syncing !== null) {
+      return this.syncing;
+    }
+    this.syncing = this.pullPortal().finally(() => {
+      this.syncing = null;
+    });
+    return this.syncing;
+  }
+
+  private async pullPortal(): Promise<void> {
+    await this.ensureReady();
+    await this.pullWelcome();
+    for (const profile of [...this.profiles.values()]) {
+      await this.pullItems(profile);
+    }
+  }
+
   async encrypt(group: Uint8Array | string, text: string): Promise<GroupMessage> {
     const message = checkedMessage(text);
     const groupId = parseGroup(group);
     return this.enqueue(async () => {
       const profile = this.profile(groupId);
       if (this.relay === null) {
-        await this.connectDevice();
+        await this.connectDevice().catch(() => undefined);
       }
       const sealed = sealForGroup(this.session, groupId, message);
       if (!sameBytes(sealed.group, groupId)) {
         throw new OfficeError("encrypted message belongs to another group");
       }
-      if (this.relay === null) {
-        throw new OfficeError("the practice relay is not connected");
+      if (this.relay !== null) {
+        try {
+          await this.relay.send(sealed.group, sealed.epoch, sealed.message);
+        } catch (error) {
+          if (this.portalUrl === "") {
+            throw error;
+          }
+          await this.postToPortal(sealed.group, sealed.message);
+        }
+      } else {
+        await this.postToPortal(sealed.group, sealed.message);
       }
-      await this.relay.send(sealed.group, sealed.epoch, sealed.message);
       profile.epoch = sealed.epoch;
       await this.saveProfile(profile);
       const secret = await this.groupSecret(hex(groupId));
@@ -301,11 +333,18 @@ export class Office {
     const prefix = messagePrefix(hex(groupId));
     const keys = await this.stores.data.list(prefix);
     const messages: GroupMessage[] = [];
+    let previousCipher: Uint8Array | null = null;
     for (const key of keys) {
       const stored = await this.readData<StoredMessage>(key);
-      if (stored !== null) {
-        messages.push(visibleMessage(stored));
+      if (stored === null) {
+        continue;
       }
+      const cipher = bytes(stored.cipher);
+      if (previousCipher !== null && sameBytes(previousCipher, cipher) && cipher.length > 0) {
+        continue;
+      }
+      previousCipher = cipher;
+      messages.push(visibleMessage(stored));
     }
     messages.sort((left, right) => left.id - right.id);
     return messages;
@@ -320,6 +359,79 @@ export class Office {
     const groupId = parseGroup(group);
     await this.ensureReady();
     return this.readSecret<StoredGroupSecret>(secretKey(hex(groupId)));
+  }
+
+  private async pullWelcome(): Promise<void> {
+    const device = hex(bytes(this.session.deviceId()));
+    const response = await fetch(`${this.portalUrl}/v1/devices/${device}/welcome`);
+    if (!response.ok) {
+      return;
+    }
+    const body = (await response.json()) as {
+      group: string;
+      epoch: number;
+      welcome: string;
+      practice: string;
+      name: string;
+      address: string;
+    };
+    if ([...this.profiles.values()].some((profile) => profile.practice === body.practice)) {
+      return;
+    }
+    const hit: PracticeHit = {
+      practice: body.practice,
+      name: body.name,
+      address: body.address,
+      inboxPk: "",
+    };
+    const welcome: Welcome = {
+      group: fromHexBytes(body.group, 16, "group id must be 16 bytes"),
+      epoch: body.epoch,
+      welcome: decodeBase64(body.welcome),
+    };
+    const text = this.pendingRequestText ?? "";
+    this.pendingHit = null;
+    this.pendingRequestText = null;
+    await this.enqueue(async () => {
+      await this.rememberGranted(hit, text, welcome);
+    });
+  }
+
+  private async pullItems(profile: StoredProfile): Promise<void> {
+    const group = hex(bytes(profile.group));
+    const after = profile.portalCursor ?? "";
+    const url = new URL(`/v1/groups/${group}/items`, this.portalUrl);
+    if (after.length > 0) {
+      url.searchParams.set("after", after);
+    }
+    const response = await fetch(url);
+    if (!response.ok) {
+      return;
+    }
+    const body = (await response.json()) as { items?: Array<{ id: string; cipher: string }> };
+    let cursor = after;
+    for (const item of body.items ?? []) {
+      await this.decrypt(profile.group, decodeBase64(item.cipher));
+      cursor = item.id;
+    }
+    if (cursor !== after) {
+      profile.portalCursor = cursor;
+      await this.saveProfile(profile);
+    }
+  }
+
+  private async postToPortal(group: Uint8Array, message: Uint8Array): Promise<void> {
+    if (this.portalUrl === "") {
+      throw new OfficeError("the practice relay is not connected");
+    }
+    const response = await fetch(`${this.portalUrl}/v1/groups/${hex(group)}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: encodeBase64(message) }),
+    });
+    if (!response.ok) {
+      throw new OfficeError("the practice did not accept the message");
+    }
   }
 
   private async connectDevice(): Promise<void> {
@@ -679,6 +791,23 @@ function encodeRecord(value: unknown): Uint8Array {
 
 function decodeRecord<T>(value: Uint8Array): T {
   return cbor.decode(value) as T;
+}
+
+function encodeBase64(value: Uint8Array): string {
+  let text = "";
+  for (const byte of value) {
+    text += String.fromCharCode(byte);
+  }
+  return btoa(text);
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const text = atob(value);
+  const bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) {
+    bytes[index] = text.charCodeAt(index);
+  }
+  return bytes;
 }
 
 function hex(value: Uint8Array): string {

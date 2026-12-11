@@ -8,16 +8,11 @@ import {
 import {
   appointmentsSeed,
   citiesSeed,
-  conversationsSeed,
   doctorsOfficesSeed,
-  initialMyDoctorIds,
   medicationCatalogSeed,
-  messagesByConversation,
   patientMedicationsSeed,
   patientProfileSeed,
   patientProfilesSeed,
-  practiceConversationsSeed,
-  practiceMessagesByConversation,
   practicePatientsSeed,
   practiceTodayAppointmentsSeed,
   prescriptionsSeed,
@@ -124,19 +119,18 @@ export type CreateMockApiClientOptions = {
 export function createMockApiClient(
   options: CreateMockApiClientOptions = {}
 ): MockApiClient {
-  let conversationsState: ConversationPreview[] = structuredClone(conversationsSeed)
-  let messagesState: Record<string, Message[]> = structuredClone(
-    messagesByConversation
-  )
-  let myDoctorIds = new Set<string>(initialMyDoctorIds)
+  const directoryUrl = 'http://127.0.0.1:7402'
+  const myDoctorsStorageKey = 'azd.myDoctors'
+  const directoryOffices = new Map<string, DoctorsOffice>()
+  let conversationsState: ConversationPreview[] = []
+  let messagesState: Record<string, Message[]> = {}
+  let myDoctorIds = readMyDoctorIds()
   let patientMedicationsState: Medication[] = structuredClone(patientMedicationsSeed)
   let prescriptionsState: PrescriptionRecord[] = structuredClone(prescriptionsSeed)
   let referralsState: ReferralRecord[] = structuredClone(referralsSeed)
   let doctorsOfficesState: Record<string, DoctorsOfficeSeed> = structuredClone(doctorsOfficesSeed)
-  let practiceConversationsState: ConversationPreview[] = structuredClone(practiceConversationsSeed)
-  let practiceMessagesState: Record<string, Message[]> = structuredClone(
-    practiceMessagesByConversation
-  )
+  let practiceConversationsState: ConversationPreview[] = []
+  let practiceMessagesState: Record<string, Message[]> = {}
   let practicePatientsState: PatientProfile[] = structuredClone(practicePatientsSeed)
   let blockedPracticePatientIds = new Set<string>()
   const delayMs = options.delayMs ?? 500
@@ -397,13 +391,14 @@ export function createMockApiClient(
   }
 
   async function fetchHomeSummary(params: { locale: AppLocale }): Promise<HomeSummary> {
-    return withMockLatency(() => ({
-      myDoctors: [...myDoctorIds].flatMap((id) => {
-        const office = doctorsOfficesState[id]
-        return office ? [toDoctorsOffice(office, params.locale)] : []
-      }),
+    const myDoctors: DoctorsOffice[] = []
+    for (const id of myDoctorIds) {
+      myDoctors.push(await fetchDoctorsOffice({ id, locale: params.locale }))
+    }
+    return {
+      myDoctors,
       recentRequests: buildRecentRequests(params.locale),
-    }))
+    }
   }
 
   async function fetchPatientProfile(): Promise<PatientProfile> {
@@ -547,12 +542,8 @@ export function createMockApiClient(
     return toDoctorsOffice(office, locale)
   }
 
-  function buildRecentRequests(locale: AppLocale): PatientRequest[] {
-    return [
-      ...prescriptionsState.map((record) => toPrescription(record, locale)),
-      ...referralsState.map((record) => toReferral(record, locale)),
-      ...appointmentsState.map((record) => toAppointment(record, locale)),
-    ]
+  function buildRecentRequests(_locale: AppLocale): PatientRequest[] {
+    return []
   }
 
   function toAppointment(
@@ -1056,35 +1047,89 @@ export function createMockApiClient(
     id: string,
     locale: AppLocale,
   }): Promise<DoctorsOffice> {
-    return withMockLatency(() => {
-      const office = doctorsOfficesState[params.id]
-      if (!office) {
-        throw new Error('Arztpraxis nicht gefunden.')
-      }
-      return toDoctorsOffice(office, params.locale)
-    })
+    const cached = directoryOffices.get(params.id)
+    if (cached) {
+      return cached
+    }
+    const response = await fetch(`${directoryUrl}/v1/practices/${encodeURIComponent(params.id)}`)
+    if (!response.ok) {
+      throw new Error('Arztpraxis nicht gefunden.')
+    }
+    const practice = await response.json() as DirectoryPractice
+    const office = practiceOffice(practice)
+    directoryOffices.set(office.id, office)
+    return office
   }
 
   async function addMyDoctor(doctorsOfficeId: string): Promise<MyDoctors> {
-    return withMockLatency(() => {
-      const office = doctorsOfficesState[doctorsOfficeId]
-      if (!office) {
-        throw new Error('Arztpraxis nicht gefunden.')
-      }
-      myDoctorIds.add(office.id)
-      return { doctorIds: [...myDoctorIds] }
-    })
+    await fetchDoctorsOffice({ id: doctorsOfficeId, locale: 'de-DE' })
+    myDoctorIds.add(doctorsOfficeId)
+    writeMyDoctorIds(myDoctorIds)
+    return { doctorIds: [...myDoctorIds] }
   }
 
   async function removeMyDoctor(doctorsOfficeId: string): Promise<MyDoctors> {
-    return withMockLatency(() => {
-      const office = doctorsOfficesState[doctorsOfficeId]
-      if (!office) {
-        throw new Error('Arztpraxis nicht gefunden.')
+    myDoctorIds.delete(doctorsOfficeId)
+    writeMyDoctorIds(myDoctorIds)
+    return { doctorIds: [...myDoctorIds] }
+  }
+
+  function readMyDoctorIds(): Set<string> {
+    const raw = globalThis.localStorage?.getItem(myDoctorsStorageKey)
+    if (!raw) {
+      return new Set()
+    }
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (!Array.isArray(parsed)) {
+        return new Set()
       }
-      myDoctorIds.delete(office.id)
-      return { doctorIds: [...myDoctorIds] }
-    })
+      return new Set(parsed.filter((id): id is string => typeof id === 'string'))
+    } catch {
+      return new Set()
+    }
+  }
+
+  function writeMyDoctorIds(ids: Set<string>): void {
+    globalThis.localStorage?.setItem(myDoctorsStorageKey, JSON.stringify([...ids]))
+  }
+
+  type DirectoryPractice = {
+    practice: string,
+    name: string,
+    address: string,
+    inboxPk: string,
+  }
+
+  function practiceOffice(practice: DirectoryPractice): DoctorsOffice {
+    const [streetLine, locality] = practice.address.split(',').map((part) => part.trim())
+    const streetMatch = /^(.*)\s+(\d+)$/.exec(streetLine ?? '')
+    const cityMatch = /^(\S+)\s+(.*)$/.exec(locality ?? '')
+    const openingHours = WeekdayUtils.array.reduce((hours, day) => {
+      hours[day] = []
+      return hours
+    }, {} as DoctorsOfficeOpeningHours)
+    return {
+      id: practice.practice,
+      name: practice.name,
+      specialization: '',
+      specializationIds: [],
+      openingHours,
+      openingHoursNote: '',
+      address: {
+        country: 'DE',
+        city: cityMatch?.[2] ?? '',
+        postalCode: cityMatch?.[1] ?? '',
+        street: streetMatch?.[1] ?? streetLine ?? practice.address,
+        streetNumber: Number(streetMatch?.[2] ?? 0),
+      },
+      onlineServices: defaultDoctorsOfficeOnlineServices(),
+      emailNotifications: defaultDoctorsOfficeEmailNotifications(),
+      temporaryNotifications: defaultDoctorsOfficeTemporaryNotifications(),
+      services: [],
+      offers: [],
+      doctors: [],
+    }
   }
 
   function matchesQuery(haystack: string, query: string): boolean {
@@ -1126,33 +1171,22 @@ export function createMockApiClient(
   async function fetchDoctors(
     filters: DoctorSearchFilters
   ): Promise<DoctorsOffice[]> {
-    return withMockLatency(() => {
-      const query = filters.query?.trim().toLowerCase() ?? ''
-      const cityById = new Map(citiesSeed.map((city) => [city.id, city]))
-
-      return Object.values(doctorsOfficesState)
-        .filter((office) => {
-          if (filters.cityId && office.cityId !== filters.cityId) {
-            return false
-          }
-          if (
-            filters.specializationId
-            && !doctorsOfficeSpecializationIds(office).includes(filters.specializationId)
-          ) {
-            return false
-          }
-
-          if (!query) {
-            return true
-          }
-
-          const cityLabel = cityById.get(office.cityId)?.labels[filters.locale] ?? ''
-          const specializationLabel = localizedSpecialty(office, filters.locale)
-          const haystack = `${office.name} ${specializationLabel} ${cityLabel}`
-          return matchesQuery(haystack, query)
-        })
-        .map((office) => toDoctorsOffice(office, filters.locale))
-    }, { failKey: filters.query })
+    const query = filters.query?.trim() ?? ''
+    if (query.length === 0) {
+      return []
+    }
+    const url = new URL('/v1/search', directoryUrl)
+    url.searchParams.set('q', query)
+    const response = await fetch(url)
+    const body = await response.json() as { hits?: DirectoryPractice[], error?: string }
+    if (!response.ok) {
+      throw new Error(body.error ?? 'directory returned an error')
+    }
+    return (body.hits ?? []).map((hit) => {
+      const office = practiceOffice(hit)
+      directoryOffices.set(office.id, office)
+      return office
+    })
   }
 
   function resolvePatientSummary(profileId: string): PatientProfileSummary {
@@ -1651,16 +1685,17 @@ export function createMockApiClient(
   }
 
   function reset(): void {
-    conversationsState = structuredClone(conversationsSeed)
-    messagesState = structuredClone(messagesByConversation)
-    myDoctorIds = new Set<string>(initialMyDoctorIds)
+    conversationsState = []
+    messagesState = {}
+    myDoctorIds = new Set<string>()
+    writeMyDoctorIds(myDoctorIds)
     patientMedicationsState = structuredClone(patientMedicationsSeed)
     appointmentsState = createAppointmentsState()
     prescriptionsState = structuredClone(prescriptionsSeed)
     referralsState = structuredClone(referralsSeed)
     doctorsOfficesState = structuredClone(doctorsOfficesSeed)
-    practiceConversationsState = structuredClone(practiceConversationsSeed)
-    practiceMessagesState = structuredClone(practiceMessagesByConversation)
+    practiceConversationsState = []
+    practiceMessagesState = {}
     practicePatientsState = structuredClone(practicePatientsSeed)
     blockedPracticePatientIds = new Set<string>()
     writePracticeAccount(defaultPracticeAccount())

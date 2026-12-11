@@ -4,12 +4,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware;
 use axum::response::Response;
 use axum::routing::{get, post};
-use axum::Router;
+use axum::{Json, Router};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use rand::RngCore;
+use serde::Deserialize;
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 
@@ -40,13 +44,19 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| "postgres://portal:portal@127.0.0.1:5432/portal".to_string());
     let records = PortalRecords::connect(&database_url)?;
     let raw = records.load()?;
-    register_with_directory(&raw, practice_id, inbox_pk);
+    register_with_directory(&raw, practice_id.clone(), inbox_pk);
     let state = AppState {
         store: Arc::new(Mutex::new(Store { records, raw })),
     };
+    let watched = state.store.clone();
+    tokio::spawn(async move {
+        watch_inbox(watched, practice_id, inbox).await;
+    });
     let mut app = Router::new()
         .route("/health", get(health))
         .route("/v1/call", post(call))
+        .route("/v1/devices/{device}/welcome", get(device_welcome))
+        .route("/v1/groups/{group}/items", get(group_items).post(post_group_item))
         .fallback(not_found)
         .with_state(state);
     if app_env.allows_cors() {
@@ -113,7 +123,7 @@ fn practice_profile(raw: &Value) -> (String, String) {
     }
 }
 
-fn hex_key(bytes: &[u8]) -> String {
+pub fn hex_key(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -121,6 +131,168 @@ fn hex_key(bytes: &[u8]) -> String {
         out.push(HEX[(byte & 0x0f) as usize] as char);
     }
     out
+}
+
+#[derive(Deserialize)]
+struct AfterQuery {
+    after: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ItemBody {
+    message: String,
+}
+
+async fn watch_inbox(
+    store: Arc<Mutex<Store>>,
+    practice_id: String,
+    inbox: ee2e_message_relay::InboxKey,
+) {
+    let client = crate::InboxClient::from_env();
+    let mut cursor = 0i64;
+    loop {
+        match client.messages(&practice_id, cursor).await {
+            Ok(messages) => {
+                for message in messages {
+                    cursor = message.id.max(cursor);
+                    if let Ok(mut locked) = store.lock() {
+                        if locked.ingest_pair(&inbox, &practice_id, &message.cipher) {
+                            let _ = locked.records.save(&locked.raw);
+                        }
+                    }
+                    let _ = client.mark_read(&practice_id, message.id).await;
+                }
+            }
+            Err(error) => eprintln!("portal inbox: {error}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
+async fn device_welcome(State(state): State<AppState>, Path(device): Path<String>) -> Response {
+    let Ok(store) = state.store.lock() else {
+        return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": "portal is unavailable" }));
+    };
+    for locale in ["de-DE", "en-US"] {
+        for request in store.requests_for(locale) {
+            let channel = &request["channel"];
+            if request["status"].as_str() == Some("confirmed") && channel["device"].as_str() == Some(device.as_str()) {
+                let office = &request["doctorsOffice"];
+                let address = &office["address"];
+                let formatted = format!(
+                    "{} {}, {} {}",
+                    address["street"].as_str().unwrap_or(""),
+                    address["streetNumber"].as_u64().unwrap_or(0),
+                    address["postalCode"].as_str().unwrap_or(""),
+                    address["city"].as_str().unwrap_or(""),
+                );
+                return json_response(StatusCode::OK, json!({
+                    "group": channel["group"].clone(),
+                    "epoch": channel["epoch"].clone(),
+                    "welcome": channel["welcome"].clone(),
+                    "practice": request["practiceId"].clone(),
+                    "name": office["name"].clone(),
+                    "address": formatted.trim(),
+                }));
+            }
+        }
+    }
+    json_response(StatusCode::NOT_FOUND, json!({ "error": "welcome was not found" }))
+}
+
+async fn group_items(
+    State(state): State<AppState>,
+    Path(group): Path<String>,
+    Query(query): Query<AfterQuery>,
+) -> Response {
+    let Ok(store) = state.store.lock() else {
+        return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": "portal is unavailable" }));
+    };
+    let items = store.outbox(&group);
+    let after = query.after.unwrap_or_default();
+    let items = items
+        .into_iter()
+        .filter(|item| item["id"].as_str().unwrap_or("") > after.as_str())
+        .collect::<Vec<_>>();
+    json_response(StatusCode::OK, json!({ "items": items }))
+}
+
+async fn post_group_item(
+    State(state): State<AppState>,
+    Path(group): Path<String>,
+    Json(body): Json<ItemBody>,
+) -> Response {
+    let Ok(mut store) = state.store.lock() else {
+        return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": "portal is unavailable" }));
+    };
+    let cipher = match STANDARD.decode(body.message.trim()) {
+        Ok(cipher) => cipher,
+        Err(_) => return json_response(StatusCode::BAD_REQUEST, json!({ "error": "message cipher must be base64" })),
+    };
+    match store.receive_patient_message(&group, &cipher) {
+        Ok(()) => {
+            if let Err(message) = store.records.save(&store.raw) {
+                return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": message }));
+            }
+            json_response(StatusCode::OK, json!({ "ok": true }))
+        }
+        Err(message) => json_response(StatusCode::BAD_REQUEST, json!({ "error": message })),
+    }
+}
+
+fn publish_welcome(channel: &Value) {
+    let channel = channel.clone();
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn(async move {
+            deliver_welcome(channel).await;
+        });
+    }
+}
+
+async fn deliver_welcome(channel: Value) {
+    let Some(device) = channel["device"].as_str() else {
+        return;
+    };
+    let Some(group) = channel["group"].as_str() else {
+        return;
+    };
+    let Some(welcome) = channel["welcome"].as_str() else {
+        return;
+    };
+    let Ok(device) = decode_hex(device) else {
+        return;
+    };
+    let Ok(group) = decode_hex(group) else {
+        return;
+    };
+    let Ok(welcome) = STANDARD.decode(welcome) else {
+        return;
+    };
+    let relay_addr = env::var("RELAY_ADDR").unwrap_or_else(|_| "127.0.0.1:7400".to_string());
+    let mut portal_id = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut portal_id);
+    let Ok((relay, _items, _welcomes)) = ee2e_message_relay::RelayClient::connect(
+        &relay_addr,
+        ee2e_message_relay::Role::Portal,
+        portal_id.to_vec(),
+    )
+    .await else {
+        return;
+    };
+    if relay.register_group(group.clone(), 0, vec![device.clone()]).await.is_err() {
+        return;
+    }
+    let _ = relay.grant(device, group, 0, welcome).await;
+}
+
+fn decode_hex(value: &str) -> Result<Vec<u8>, ()> {
+    if value.len() % 2 != 0 {
+        return Err(());
+    }
+    (0..value.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&value[index..index + 2], 16).map_err(|_| ()))
+        .collect()
 }
 
 async fn health() -> &'static str {
@@ -367,8 +539,12 @@ impl Store {
             .filter(|message| !message.trim().is_empty())
             .unwrap_or_else(|| current["title"].as_str().unwrap_or(""))
             .to_string();
-        self.ensure_conversation(&patient, &preview);
+        let device = current["device"].as_str().unwrap_or("").to_string();
+        let opened = crate::channel::open_channel(&device);
+        self.store_channel(request_id, &opened);
+        self.ensure_conversation(&patient, &preview, &opened);
         self.attach_request_patient(request_id, &patient);
+        let _ = publish_welcome(&opened);
         Ok(())
     }
 
@@ -409,18 +585,34 @@ impl Store {
         Ok(patient)
     }
 
-    fn ensure_conversation(&mut self, patient: &Value, preview: &str) {
+    fn store_channel(&mut self, request_id: &str, channel: &Value) {
+        for locale_key in ["de-DE", "en-US"] {
+            let Some(requests) = self.raw["requests"][locale_key].as_array_mut() else {
+                continue;
+            };
+            for request in requests {
+                if request["id"].as_str() == Some(request_id) {
+                    request["channel"] = channel.clone();
+                }
+            }
+        }
+    }
+
+    fn ensure_conversation(&mut self, patient: &Value, preview: &str, channel: &Value) {
         let profile_id = patient["id"].as_str().unwrap_or("").to_string();
         if profile_id.is_empty() {
             return;
         }
+        let conversation_id = channel["group"].as_str().unwrap_or("").to_string();
+        if conversation_id.is_empty() {
+            return;
+        }
         let exists = self.conversations().iter().any(|conversation| {
-            conversation["user"]["id"].as_str() == Some(profile_id.as_str())
+            conversation["id"].as_str() == Some(conversation_id.as_str())
         });
         if exists {
             return;
         }
-        let conversation_id = format!("conv-practice-{profile_id}");
         let name = patient_name(patient);
         let time = tagged_now();
         let message_id = format!("practice-msg-{profile_id}-open");
@@ -430,6 +622,7 @@ impl Store {
             .expect("conversations")
             .insert(0, json!({
                 "id": conversation_id,
+                "channel": channel,
                 "user": {
                     "id": profile_id,
                     "name": name,
@@ -444,6 +637,8 @@ impl Store {
                 },
                 "unreadCount": 1,
             }));
+        let welcome = "Willkommen. Sie können jetzt Nachrichten senden.";
+        let welcome_id = format!("practice-msg-{profile_id}-welcome");
         self.raw["messages"][&conversation_id] = json!([{
             "id": message_id,
             "type": "text",
@@ -451,7 +646,29 @@ impl Store {
             "status": "received",
             "body": preview_text,
             "time": time,
+        }, {
+            "id": welcome_id,
+            "type": "text",
+            "direction": "outgoing",
+            "status": "sent",
+            "body": welcome,
+            "time": time,
         }]);
+        if let Some(conversation) = self
+            .raw["conversations"]
+            .as_array_mut()
+            .and_then(|conversations| conversations.iter_mut().find(|conversation| conversation["id"].as_str() == Some(conversation_id.as_str())))
+        {
+            conversation["lastMessage"] = json!({
+                "id": welcome_id,
+                "preview": welcome,
+                "time": time,
+                "direction": "outgoing",
+                "status": "sent",
+            });
+            conversation["unreadCount"] = json!(1);
+        }
+        self.queue_outgoing(&conversation_id, welcome);
     }
 
     fn attach_request_patient(&mut self, request_id: &str, patient: &Value) {
@@ -693,6 +910,7 @@ impl Store {
             .ok_or_else(|| "Unterhaltung nicht gefunden.".to_string())?;
         messages.push(message.clone());
         let sent = messages.clone();
+        self.queue_outgoing(conversation_id, body);
         let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
         for conversation in conversations {
             if conversation["id"].as_str() == Some(conversation_id) {
@@ -864,6 +1082,139 @@ impl Store {
             .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id)))
             .cloned()
             .ok_or_else(|| "Arztpraxis nicht gefunden.".to_string())
+    }
+
+    fn ingest_pair(&mut self, inbox: &ee2e_message_relay::InboxKey, practice_id: &str, cipher: &[u8]) -> bool {
+        let Ok(opened) = inbox.open(practice_id, cipher) else {
+            return false;
+        };
+        if opened.t != "pair" {
+            return false;
+        }
+        let device = hex_key(&opened.device);
+        let request_id = hex_key(&opened.id);
+        if self.requests_for("de-DE").iter().any(|request| request["id"].as_str() == Some(request_id.as_str())) {
+            return false;
+        }
+        let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser").to_string();
+        let time = tagged_now();
+        let birth = json!({ "$date": "1990-01-01T00:00:00.000Z" });
+        let patient = json!({
+            "id": "",
+            "firstName": "Patient",
+            "lastName": "Anfrage",
+            "dateOfBirth": birth,
+        });
+        for locale in ["de-DE", "en-US"] {
+            let Some(office) = self.raw["offices"][locale]
+                .as_array()
+                .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id.as_str())))
+                .cloned()
+            else {
+                continue;
+            };
+            if !self.raw.get("requests").is_some_and(Value::is_object) {
+                self.raw["requests"] = json!({});
+            }
+            if !self.raw["requests"][locale].is_array() {
+                self.raw["requests"][locale] = json!([]);
+            }
+            let title = if locale == "de-DE" { "Kommunikationsanfrage" } else { "Communication request" };
+            self.raw["requests"][locale].as_array_mut().expect("requests").push(json!({
+                "id": request_id,
+                "kind": "chat",
+                "status": "requested",
+                "title": title,
+                "profileId": "",
+                "message": opened.text,
+                "firstName": "Patient",
+                "lastName": "Anfrage",
+                "dateOfBirth": birth,
+                "device": device,
+                "practiceId": practice_id,
+                "doctorsOffice": office,
+                "patient": patient,
+            }));
+            let _ = time;
+        }
+        true
+    }
+
+    fn queue_outgoing(&mut self, conversation_id: &str, body: &str) {
+        let key = self
+            .conversations()
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(conversation_id))
+            .and_then(|conversation| conversation["channel"]["key"].as_str())
+            .and_then(|encoded| crate::channel::decode_key(encoded).ok());
+        let Some(key) = key else {
+            return;
+        };
+        let Ok(cipher) = crate::channel::seal_text(&key, body) else {
+            return;
+        };
+        let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
+        let Some(conversation) = conversations.iter_mut().find(|conversation| conversation["id"].as_str() == Some(conversation_id)) else {
+            return;
+        };
+        if !conversation["channel"]["outbox"].is_array() {
+            conversation["channel"]["outbox"] = json!([]);
+        }
+        let outbox = conversation["channel"]["outbox"].as_array_mut().expect("outbox");
+        let id = format!("{:020}-{:04}", unix_millis(), outbox.len());
+        outbox.push(json!({
+            "id": id,
+            "cipher": STANDARD.encode(cipher),
+        }));
+    }
+
+    fn receive_patient_message(&mut self, group: &str, cipher: &[u8]) -> Result<(), String> {
+        let key = self
+            .conversations()
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(group))
+            .and_then(|conversation| conversation["channel"]["key"].as_str())
+            .ok_or_else(|| "Unterhaltung nicht gefunden.".to_string())?
+            .to_string();
+        let key = crate::channel::decode_key(&key)?;
+        let body = crate::channel::open_text(&key, cipher)?;
+        let id = format!("practice-msg-patient-{}", unix_millis());
+        let time = tagged_now();
+        let messages = self.raw["messages"][group]
+            .as_array_mut()
+            .ok_or_else(|| "Unterhaltung nicht gefunden.".to_string())?;
+        messages.push(json!({
+            "id": id,
+            "type": "text",
+            "direction": "incoming",
+            "status": "received",
+            "body": body,
+            "time": time,
+        }));
+        let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
+        for conversation in conversations {
+            if conversation["id"].as_str() == Some(group) {
+                let unread = conversation["unreadCount"].as_u64().unwrap_or(0) + 1;
+                conversation["unreadCount"] = json!(unread);
+                conversation["lastMessage"] = json!({
+                    "id": id,
+                    "preview": body,
+                    "time": time,
+                    "direction": "incoming",
+                    "status": "received",
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn outbox(&self, group: &str) -> Vec<Value> {
+        self.conversations()
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(group))
+            .and_then(|conversation| conversation["channel"]["outbox"].as_array())
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn require_conversation(&self, conversation_id: &str) -> Result<(), String> {

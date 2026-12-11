@@ -1,5 +1,6 @@
 pub mod api;
 pub mod app_env;
+mod channel;
 pub mod board;
 mod inbox_client;
 mod inbox_key;
