@@ -10,6 +10,16 @@ App zum Doc is an end-to-end encrypted channel between a patient and a practice.
 | [App zum Doc browser frame](app-zum-doc-browser-frame.md) | <ul><li>Iframe a doctor's office embeds in its website</li><li>Loads that one office from the directory</li><li>One-off request with full name, email, and date of birth, without validating the patient</li></ul> |
 | [Practice dashboard](practice-dashboard.md) | <ul><li>Web app for the practice</li><li>Overview of today's work, open requests, patients, and chat</li><li>Practice profile, opening hours, and onboarding</li></ul> |
 
+## Design
+
+Who uses each app, what they are trying to do, and the situation they are in.
+
+| App | Design |
+| --- | --- |
+| Web iframe | [Who, what, and context](design/web-iframe.md) |
+| Mobile app | [Who, what, and context](design/mobile-app.md) |
+| Practice dashboard | [Who, what, and context](design/practice-dashboard.md) |
+
 ## Services
 
 | Name | Purpose |
