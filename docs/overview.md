@@ -1,5 +1,35 @@
 # App zum Doc
 
+## Architecture
+
+```mermaid
+flowchart LR
+  app[App zum Doc app]
+  frame[Browser frame]
+  dashboard[Practice dashboard]
+  directory[Directory]
+  inbox[Inbox server]
+  relay[Message relay]
+  medication[Medication search]
+  portal[Portal]
+
+  app --> directory
+  app --> inbox
+  app --> relay
+  relay --> app
+  app --> medication
+
+  frame --> directory
+  frame --> inbox
+
+  dashboard --> portal
+
+  portal --> directory
+  portal --> inbox
+  portal --> relay
+  relay --> portal
+```
+
 App zum Doc is an end-to-end encrypted channel between a patient and a practice. Patients book appointments and send structured requests. Practices handle those requests from a dashboard. The services store ciphertext, route sealed messages, and publish the practice directory and the medication catalog. Hosts do not hold a key that can read message contents.
 
 ## Apps
