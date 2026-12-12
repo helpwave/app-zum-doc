@@ -1,16 +1,16 @@
 # Medication search API
 
-HTTP service. Source: `services/medical-product-search`. The same handler answers the path with and without a trailing slash.
+HTTP service. Source: `services/medical-product-search`. The same handler answers the path with and without a trailing slash. Return values are CBOR.
 
-| Method | Header | Authorization | Path | Function |
-| --- | --- | --- | --- | --- |
-| GET | `Content-Type: application/json` | Public | `/search/name` | Returns one page of products whose name matches `q`. `page` selects the page. `hasMore` is true when another page exists. |
-| GET | `Content-Type: application/json` | Public | `/search/pzn` | Returns the product for an exact PZN. An unknown PZN comes back with no result. |
+| Method | Authorization | Path | Function | Body | Return |
+| --- | --- | --- | --- | --- | --- |
+| GET | Public | `/search/name` | Returns one page of products whose name matches `q`. `page` selects the page. `hasMore` is true when another page exists. | — | `NameSearch` |
+| GET | Public | `/search/pzn` | Returns the product for an exact PZN. An unknown PZN comes back with no result. | — | `PznSearch` |
 
-When `APP_ENV` is `development`, every response also includes these headers. Each header is sent on its own.
+## Types
 
-| Method | Header |
-| --- | --- |
-| OPTIONS | `Access-Control-Allow-Origin: *` |
-| OPTIONS | `Access-Control-Allow-Methods: GET, POST, OPTIONS` |
-| OPTIONS | `Access-Control-Allow-Headers: content-type` |
+### NameSearch
+
+### PznSearch
+
+When `APP_ENV` is `development`, every response also allows any origin, the methods GET, POST, and OPTIONS, and the `content-type` header.

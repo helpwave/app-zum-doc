@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ee2e_message_relay::InboxKey;
+use inbox_server::InboxKey;
 
 #[derive(Debug)]
 pub struct ConfigError {

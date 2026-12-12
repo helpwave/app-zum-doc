@@ -1,18 +1,20 @@
 # Directory API
 
-HTTP service. Source: `services/directory`.
+HTTP service. Source: `services/directory`. Request bodies and return values are CBOR.
 
-| Method | Header | Authorization | Path | Function |
-| --- | --- | --- | --- | --- |
-| GET | `Content-Type: text/plain` | Public | `/health` | Reports that the directory process is up. |
-| POST | `Content-Type: application/json` | Portal | `/v1/practices` | Registers or updates one practice. The body is the practice id, name, address, and inbox public key. |
-| GET | `Content-Type: application/json` | Public | `/v1/practices/{id}` | Returns that practice. The browser frame uses this to load the one office embedded on a website. |
-| GET | `Content-Type: application/json` | Public | `/v1/search` | Searches practices by name. `q` is required. `page` and `pageSize` select the page. |
+| Method | Authorization | Path | Function | Body | Return |
+| --- | --- | --- | --- | --- | --- |
+| GET | Public | `/health` | Reports that the directory process is up. | — | `Health` |
+| POST | Portal | `/v1/practices` | Registers or updates one practice. | `Practice` | `Practice` |
+| GET | Public | `/v1/practices/{id}` | Returns that practice. The browser frame uses this to load the one office embedded on a website. | — | `Practice` |
+| GET | Public | `/v1/search` | Searches practices by name. `q` is required. `page` and `pageSize` select the page. | — | `SearchPage` |
 
-When `APP_ENV` is `development`, every response also includes these headers. Each header is sent on its own.
+## Types
 
-| Method | Header |
-| --- | --- |
-| OPTIONS | `Access-Control-Allow-Origin: *` |
-| OPTIONS | `Access-Control-Allow-Methods: GET, POST, OPTIONS` |
-| OPTIONS | `Access-Control-Allow-Headers: content-type` |
+### Health
+
+### Practice
+
+### SearchPage
+
+When `APP_ENV` is `development`, every response also allows any origin, the methods GET, POST, and OPTIONS, and the `content-type` header.

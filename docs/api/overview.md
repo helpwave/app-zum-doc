@@ -2,6 +2,8 @@
 
 Edges show who calls whom. Each arrow is one direction, with no route and no method. They do not describe the message body.
 
+Every request body and return value is CBOR.
+
 Authorization in the service pages is one of:
 
 - **Public** — any caller may use the path.

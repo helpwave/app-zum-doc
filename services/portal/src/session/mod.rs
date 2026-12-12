@@ -9,7 +9,8 @@ use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use ee2e_message_relay::{decode_note, encode_note, InboxKey, PairRequest};
+use ee2e_message_relay::{decode_note, encode_note};
+use inbox_server::{InboxKey, PairRequest};
 
 pub const ECHO_PREFIX: &str = "Doctors Echo: ";
 pub const PRACTICE: &str = PRACTICE_ID;

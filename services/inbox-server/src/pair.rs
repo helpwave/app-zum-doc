@@ -263,10 +263,7 @@ fn valid_practice_id(value: &str) -> bool {
 }
 
 fn unix_now() -> Result<u64, String> {
-    #[cfg(not(target_arch = "wasm32"))]
     use std::time::{SystemTime, UNIX_EPOCH};
-    #[cfg(target_arch = "wasm32")]
-    use web_time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs())

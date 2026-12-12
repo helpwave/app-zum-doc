@@ -146,7 +146,7 @@ struct ItemBody {
 async fn watch_inbox(
     store: Arc<Mutex<Store>>,
     practice_id: String,
-    inbox: ee2e_message_relay::InboxKey,
+    inbox: inbox_server::InboxKey,
 ) {
     let client = crate::InboxClient::from_env();
     let mut cursor = 0i64;
@@ -1084,7 +1084,7 @@ impl Store {
             .ok_or_else(|| "Arztpraxis nicht gefunden.".to_string())
     }
 
-    fn ingest_pair(&mut self, inbox: &ee2e_message_relay::InboxKey, practice_id: &str, cipher: &[u8]) -> bool {
+    fn ingest_pair(&mut self, inbox: &inbox_server::InboxKey, practice_id: &str, cipher: &[u8]) -> bool {
         let Ok(opened) = inbox.open(practice_id, cipher) else {
             return false;
         };

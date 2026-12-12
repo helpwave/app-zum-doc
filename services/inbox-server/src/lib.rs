@@ -1,4 +1,5 @@
 mod db;
+mod pair;
 mod schema;
 
 use std::sync::Arc;
@@ -12,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, Mutex};
 
 use db::DbPool;
+
+pub use pair::{seal_pair_request, InboxKey, PairRequest};
 
 const DEFAULT_PAGE_SIZE: i64 = 25;
 const MAX_PAGE_SIZE: i64 = 100;
