@@ -4,6 +4,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY ee2e-message-relay /src/ee2e-message-relay
+COPY inbox-server /src/inbox-server
 COPY portal /src/portal
 WORKDIR /src/portal
 RUN cargo build --release --locked --bin portal

@@ -4,6 +4,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY services/ee2e-message-relay /src/services/ee2e-message-relay
+COPY services/inbox-server /src/services/inbox-server
 COPY services/portal /src/services/portal
 COPY examples/portal-seed /src/examples/portal-seed
 WORKDIR /src/examples/portal-seed
