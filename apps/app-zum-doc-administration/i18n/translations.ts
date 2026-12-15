@@ -10,6 +10,7 @@ export const administrationTranslationLocales = ['de-DE', 'el-GR', 'en-US', 'es-
 export type AdministrationTranslationLocales = typeof administrationTranslationLocales[number]
 
 export type AdministrationTranslationEntries = {
+  'acceptRequest': string,
   'actionCancel': string,
   'actionComplete': string,
   'actionConfirm': string,
@@ -26,6 +27,7 @@ export type AdministrationTranslationEntries = {
   'blockPatient': string,
   'chatNotificationsDescription': string,
   'chatNotificationsTitle': string,
+  'chatRequest': string,
   'chatsTitle': string,
   'chooseNewProfile': string,
   'city': string,
@@ -42,6 +44,7 @@ export type AdministrationTranslationEntries = {
   'dashboardWelcomeNoon': (values: { name: string }) => string,
   'date': string,
   'dateOfBirth': string,
+  'declineRequest': string,
   'deletePatient': string,
   'deletePatientDescription': (values: { name: string }) => string,
   'deletePatientTitle': string,
@@ -117,6 +120,7 @@ export type AdministrationTranslationEntries = {
   'navReferrals': string,
   'navRequests': string,
   'navSettings': string,
+  'newPatientEntry': string,
   'newService': string,
   'newsTitle': string,
   'no': string,
@@ -213,6 +217,7 @@ export type AdministrationTranslationEntries = {
   'referralsDescription': string,
   'requestDetail': string,
   'requestDistribution': string,
+  'requestMessage': string,
   'requestNotificationsDescription': string,
   'requestNotificationsTitle': string,
   'retry': string,
@@ -270,6 +275,7 @@ export type AdministrationTranslationEntries = {
 
 export const administrationTranslation: Translation<AdministrationTranslationLocales, Partial<AdministrationTranslationEntries>> = {
   'de-DE': {
+    'acceptRequest': `Annehmen`,
     'actionCancel': `Anfrage stornieren`,
     'actionComplete': `Abschließen`,
     'actionConfirm': `Termin zusagen`,
@@ -286,6 +292,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Patient blockieren`,
     'chatNotificationsDescription': `Möchten Sie bei eingehenden Chatnachrichten von Patienten per E-Mail benachrichtigt werden?`,
     'chatNotificationsTitle': `Benachrichtigung bei Chatnachrichten`,
+    'chatRequest': `Chat`,
     'chatsTitle': `Chats`,
     'chooseNewProfile': `Neues Profil wählen`,
     'city': `Ort`,
@@ -312,6 +319,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Datum`,
     'dateOfBirth': `Geburtsdatum`,
+    'declineRequest': `Ablehnen`,
     'deletePatient': `Patient löschen`,
     'deletePatientDescription': ({ name }): string => {
       return `Möchten Sie ${name} wirklich löschen?`
@@ -389,6 +397,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Überweisungen`,
     'navRequests': `Anfragen`,
     'navSettings': `Einstellungen`,
+    'newPatientEntry': `Neuer Patient`,
     'newService': `Neue Leistung`,
     'newsTitle': `News`,
     'no': `Nein`,
@@ -489,6 +498,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Zeigt alle Überweisungen.`,
     'requestDetail': `Anfrage`,
     'requestDistribution': `Verteilung Anfragen`,
+    'requestMessage': `Nachricht`,
     'requestNotificationsDescription': `Möchten Sie bei neuen Patienten-Anfragen oder beim Empfang von Dokumenten per E-Mail benachrichtigt werden?`,
     'requestNotificationsTitle': `Benachrichtigung bei Anfragen`,
     'retry': `Erneut versuchen`,
@@ -544,6 +554,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Ja`
   },
   'el-GR': {
+    'acceptRequest': `Αποδοχή`,
     'actionCancel': `Ακύρωση αιτήματος`,
     'actionComplete': `Ολοκλήρωση`,
     'actionConfirm': `Επιβεβαίωση ραντεβού`,
@@ -560,6 +571,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Αποκλεισμός ασθενούς`,
     'chatNotificationsDescription': `Θέλετε να ειδοποιείστε μέσω email για εισερχόμενα μηνύματα συνομιλίας από ασθενείς;`,
     'chatNotificationsTitle': `Ειδοποιήσεις για μηνύματα συνομιλίας`,
+    'chatRequest': `Συνομιλία`,
     'chatsTitle': `Συνομιλίες`,
     'chooseNewProfile': `Επιλογή νέου προφίλ`,
     'city': `Πόλη`,
@@ -586,6 +598,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Ημερομηνία`,
     'dateOfBirth': `Ημερομηνία γέννησης`,
+    'declineRequest': `Απόρριψη`,
     'deletePatient': `Διαγραφή ασθενούς`,
     'deletePatientDescription': ({ name }): string => {
       return `Θέλετε πράγματι να διαγράψετε τον/την ${name};`
@@ -663,6 +676,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Παραπεμπτικά`,
     'navRequests': `Αιτήματα`,
     'navSettings': `Ρυθμίσεις`,
+    'newPatientEntry': `Νέος ασθενής`,
     'newService': `Νέα υπηρεσία`,
     'newsTitle': `Νέα`,
     'no': `Όχι`,
@@ -763,6 +777,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Εμφανίζει όλα τα παραπεμπτικά.`,
     'requestDetail': `Αίτημα`,
     'requestDistribution': `Κατανομή αιτημάτων`,
+    'requestMessage': `Μήνυμα`,
     'requestNotificationsDescription': `Θέλετε να ειδοποιείστε μέσω email για νέα αιτήματα ασθενών ή όταν λαμβάνονται έγγραφα;`,
     'requestNotificationsTitle': `Ειδοποιήσεις για αιτήματα`,
     'retry': `Δοκιμάστε ξανά`,
@@ -818,6 +833,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Ναι`
   },
   'en-US': {
+    'acceptRequest': `Accept`,
     'actionCancel': `Cancel request`,
     'actionComplete': `Complete`,
     'actionConfirm': `Confirm appointment`,
@@ -834,6 +850,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Block patient`,
     'chatNotificationsDescription': `Would you like to be notified by email about incoming chat messages from patients?`,
     'chatNotificationsTitle': `Notifications for chat messages`,
+    'chatRequest': `Chat`,
     'chatsTitle': `Chats`,
     'chooseNewProfile': `Choose new profile`,
     'city': `City`,
@@ -860,6 +877,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Date`,
     'dateOfBirth': `Date of birth`,
+    'declineRequest': `Decline`,
     'deletePatient': `Delete patient`,
     'deletePatientDescription': ({ name }): string => {
       return `Do you really want to delete ${name}?`
@@ -937,6 +955,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Referrals`,
     'navRequests': `Requests`,
     'navSettings': `Settings`,
+    'newPatientEntry': `New patient`,
     'newService': `New service`,
     'newsTitle': `News`,
     'no': `No`,
@@ -1037,6 +1056,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Shows all referrals.`,
     'requestDetail': `Request`,
     'requestDistribution': `Request distribution`,
+    'requestMessage': `Message`,
     'requestNotificationsDescription': `Would you like to be notified by email about new patient requests or when documents are received?`,
     'requestNotificationsTitle': `Notifications for requests`,
     'retry': `Try again`,
@@ -1092,6 +1112,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Yes`
   },
   'es-ES': {
+    'acceptRequest': `Aceptar`,
     'actionCancel': `Cancelar solicitud`,
     'actionComplete': `Completar`,
     'actionConfirm': `Confirmar cita`,
@@ -1108,6 +1129,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Bloquear paciente`,
     'chatNotificationsDescription': `¿Desea recibir notificaciones por correo electrónico sobre los mensajes de chat entrantes de pacientes?`,
     'chatNotificationsTitle': `Notificaciones de mensajes de chat`,
+    'chatRequest': `Chat`,
     'chatsTitle': `Chats`,
     'chooseNewProfile': `Elegir nuevo perfil`,
     'city': `Ciudad`,
@@ -1134,6 +1156,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Fecha`,
     'dateOfBirth': `Fecha de nacimiento`,
+    'declineRequest': `Rechazar`,
     'deletePatient': `Eliminar paciente`,
     'deletePatientDescription': ({ name }): string => {
       return `¿Seguro que desea eliminar a ${name}?`
@@ -1211,6 +1234,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Derivaciones`,
     'navRequests': `Solicitudes`,
     'navSettings': `Ajustes`,
+    'newPatientEntry': `Nuevo paciente`,
     'newService': `Nuevo servicio`,
     'newsTitle': `Novedades`,
     'no': `No`,
@@ -1311,6 +1335,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Muestra todas las derivaciones.`,
     'requestDetail': `Solicitud`,
     'requestDistribution': `Distribución de solicitudes`,
+    'requestMessage': `Mensaje`,
     'requestNotificationsDescription': `¿Desea recibir notificaciones por correo electrónico sobre nuevas solicitudes de pacientes o cuando se reciban documentos?`,
     'requestNotificationsTitle': `Notificaciones de solicitudes`,
     'retry': `Volver a intentarlo`,
@@ -1366,6 +1391,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Sí`
   },
   'fr-FR': {
+    'acceptRequest': `Accepter`,
     'actionCancel': `Annuler la demande`,
     'actionComplete': `Terminer`,
     'actionConfirm': `Confirmer le rendez-vous`,
@@ -1382,6 +1408,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Bloquer le patient`,
     'chatNotificationsDescription': `Souhaitez-vous être averti par e-mail des messages reçus de vos patients ?`,
     'chatNotificationsTitle': `Notifications pour les messages`,
+    'chatRequest': `Discussion`,
     'chatsTitle': `Messages`,
     'chooseNewProfile': `Choisir un nouveau profil`,
     'city': `Ville`,
@@ -1408,6 +1435,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Date`,
     'dateOfBirth': `Date de naissance`,
+    'declineRequest': `Refuser`,
     'deletePatient': `Supprimer le patient`,
     'deletePatientDescription': ({ name }): string => {
       return `Voulez-vous vraiment supprimer ${name} ?`
@@ -1485,6 +1513,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Orientations`,
     'navRequests': `Demandes`,
     'navSettings': `Paramètres`,
+    'newPatientEntry': `Nouveau patient`,
     'newService': `Nouvelle prestation`,
     'newsTitle': `Actualités`,
     'no': `Non`,
@@ -1585,6 +1614,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Affiche toutes les orientations.`,
     'requestDetail': `Demande`,
     'requestDistribution': `Répartition des demandes`,
+    'requestMessage': `Message`,
     'requestNotificationsDescription': `Souhaitez-vous être averti par e-mail des nouvelles demandes de patients ou de la réception de documents ?`,
     'requestNotificationsTitle': `Notifications pour les demandes`,
     'retry': `Réessayer`,
@@ -1640,6 +1670,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Oui`
   },
   'it-IT': {
+    'acceptRequest': `Accetta`,
     'actionCancel': `Annulla richiesta`,
     'actionComplete': `Completa`,
     'actionConfirm': `Conferma appuntamento`,
@@ -1656,6 +1687,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Blocca paziente`,
     'chatNotificationsDescription': `Desidera ricevere una notifica via e-mail per i messaggi in chat in arrivo dai pazienti?`,
     'chatNotificationsTitle': `Notifiche per i messaggi in chat`,
+    'chatRequest': `Chat`,
     'chatsTitle': `Chat`,
     'chooseNewProfile': `Scegli un nuovo profilo`,
     'city': `Città`,
@@ -1682,6 +1714,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Data`,
     'dateOfBirth': `Data di nascita`,
+    'declineRequest': `Rifiuta`,
     'deletePatient': `Elimina paziente`,
     'deletePatientDescription': ({ name }): string => {
       return `Desidera davvero eliminare ${name}?`
@@ -1759,6 +1792,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Impegnative`,
     'navRequests': `Richieste`,
     'navSettings': `Impostazioni`,
+    'newPatientEntry': `Nuovo paziente`,
     'newService': `Nuovo servizio`,
     'newsTitle': `Novità`,
     'no': `No`,
@@ -1859,6 +1893,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Mostra tutte le impegnative.`,
     'requestDetail': `Richiesta`,
     'requestDistribution': `Distribuzione delle richieste`,
+    'requestMessage': `Messaggio`,
     'requestNotificationsDescription': `Desidera ricevere una notifica via e-mail per le nuove richieste dei pazienti o alla ricezione di documenti?`,
     'requestNotificationsTitle': `Notifiche per le richieste`,
     'retry': `Riprova`,
@@ -1914,6 +1949,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Sì`
   },
   'nl-NL': {
+    'acceptRequest': `Accepteren`,
     'actionCancel': `Aanvraag annuleren`,
     'actionComplete': `Afronden`,
     'actionConfirm': `Afspraak bevestigen`,
@@ -1930,6 +1966,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Patiënt blokkeren`,
     'chatNotificationsDescription': `Wilt u per e-mail op de hoogte worden gebracht van binnenkomende chatberichten van patiënten?`,
     'chatNotificationsTitle': `Meldingen voor chatberichten`,
+    'chatRequest': `Chat`,
     'chatsTitle': `Chats`,
     'chooseNewProfile': `Nieuw profiel kiezen`,
     'city': `Plaats`,
@@ -1956,6 +1993,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Datum`,
     'dateOfBirth': `Geboortedatum`,
+    'declineRequest': `Afwijzen`,
     'deletePatient': `Patiënt verwijderen`,
     'deletePatientDescription': ({ name }): string => {
       return `Weet u zeker dat u ${name} wilt verwijderen?`
@@ -2033,6 +2071,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Verwijzingen`,
     'navRequests': `Aanvragen`,
     'navSettings': `Instellingen`,
+    'newPatientEntry': `Nieuwe patiënt`,
     'newService': `Nieuwe dienst`,
     'newsTitle': `Nieuws`,
     'no': `Nee`,
@@ -2133,6 +2172,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Toont alle verwijzingen.`,
     'requestDetail': `Aanvraag`,
     'requestDistribution': `Verdeling van aanvragen`,
+    'requestMessage': `Bericht`,
     'requestNotificationsDescription': `Wilt u per e-mail op de hoogte worden gebracht van nieuwe patiëntaanvragen of ontvangen documenten?`,
     'requestNotificationsTitle': `Meldingen voor aanvragen`,
     'retry': `Opnieuw proberen`,
@@ -2188,6 +2228,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Ja`
   },
   'pl-PL': {
+    'acceptRequest': `Akceptuj`,
     'actionCancel': `Anuluj wniosek`,
     'actionComplete': `Zakończ`,
     'actionConfirm': `Potwierdź wizytę`,
@@ -2204,6 +2245,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Zablokuj pacjenta`,
     'chatNotificationsDescription': `Czy chcą Państwo otrzymywać powiadomienia e-mail o przychodzących wiadomościach od pacjentów na czacie?`,
     'chatNotificationsTitle': `Powiadomienia o wiadomościach na czacie`,
+    'chatRequest': `Czat`,
     'chatsTitle': `Czaty`,
     'chooseNewProfile': `Wybierz nowy profil`,
     'city': `Miasto`,
@@ -2230,6 +2272,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Data`,
     'dateOfBirth': `Data urodzenia`,
+    'declineRequest': `Odrzuć`,
     'deletePatient': `Usuń pacjenta`,
     'deletePatientDescription': ({ name }): string => {
       return `Czy na pewno usunąć pacjenta ${name}?`
@@ -2307,6 +2350,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Skierowania`,
     'navRequests': `Wnioski`,
     'navSettings': `Ustawienia`,
+    'newPatientEntry': `Nowy pacjent`,
     'newService': `Nowa usługa`,
     'newsTitle': `Aktualności`,
     'no': `Nie`,
@@ -2407,6 +2451,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Wyświetla wszystkie skierowania.`,
     'requestDetail': `Wniosek`,
     'requestDistribution': `Rozkład wniosków`,
+    'requestMessage': `Wiadomość`,
     'requestNotificationsDescription': `Czy chcą Państwo otrzymywać powiadomienia e-mail o nowych wnioskach pacjentów lub o otrzymanych dokumentach?`,
     'requestNotificationsTitle': `Powiadomienia o wnioskach`,
     'retry': `Spróbuj ponownie`,
@@ -2462,6 +2507,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Tak`
   },
   'pt-BR': {
+    'acceptRequest': `Aceitar`,
     'actionCancel': `Cancelar solicitação`,
     'actionComplete': `Concluir`,
     'actionConfirm': `Confirmar consulta`,
@@ -2478,6 +2524,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Bloquear paciente`,
     'chatNotificationsDescription': `Deseja ser notificado por e-mail sobre mensagens de chat recebidas de pacientes?`,
     'chatNotificationsTitle': `Notificações de mensagens de chat`,
+    'chatRequest': `Conversa`,
     'chatsTitle': `Chats`,
     'chooseNewProfile': `Escolher novo perfil`,
     'city': `Cidade`,
@@ -2504,6 +2551,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Data`,
     'dateOfBirth': `Data de nascimento`,
+    'declineRequest': `Recusar`,
     'deletePatient': `Excluir paciente`,
     'deletePatientDescription': ({ name }): string => {
       return `Deseja realmente excluir ${name}?`
@@ -2581,6 +2629,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Encaminhamentos`,
     'navRequests': `Solicitações`,
     'navSettings': `Configurações`,
+    'newPatientEntry': `Novo paciente`,
     'newService': `Novo serviço`,
     'newsTitle': `Novidades`,
     'no': `Não`,
@@ -2681,6 +2730,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Mostra todos os encaminhamentos.`,
     'requestDetail': `Solicitação`,
     'requestDistribution': `Distribuição de solicitações`,
+    'requestMessage': `Mensagem`,
     'requestNotificationsDescription': `Deseja ser notificado por e-mail sobre novas solicitações de pacientes ou quando documentos forem recebidos?`,
     'requestNotificationsTitle': `Notificações de solicitações`,
     'retry': `Tentar novamente`,
@@ -2736,6 +2786,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Sim`
   },
   'ro-RO': {
+    'acceptRequest': `Acceptă`,
     'actionCancel': `Anulați solicitarea`,
     'actionComplete': `Finalizați`,
     'actionConfirm': `Confirmați programarea`,
@@ -2752,6 +2803,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Blocați pacientul`,
     'chatNotificationsDescription': `Doriți să fiți notificat prin e-mail despre mesajele primite de la pacienți?`,
     'chatNotificationsTitle': `Notificări pentru mesajele din conversații`,
+    'chatRequest': `Conversație`,
     'chatsTitle': `Conversații`,
     'chooseNewProfile': `Alegeți un profil nou`,
     'city': `Oraș`,
@@ -2778,6 +2830,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Dată`,
     'dateOfBirth': `Data nașterii`,
+    'declineRequest': `Refuză`,
     'deletePatient': `Ștergeți pacientul`,
     'deletePatientDescription': ({ name }): string => {
       return `Sigur doriți să ștergeți ${name}?`
@@ -2855,6 +2908,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Trimiteri`,
     'navRequests': `Solicitări`,
     'navSettings': `Setări`,
+    'newPatientEntry': `Pacient nou`,
     'newService': `Serviciu nou`,
     'newsTitle': `Noutăți`,
     'no': `Nu`,
@@ -2955,6 +3009,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Afișează toate trimiterile.`,
     'requestDetail': `Solicitare`,
     'requestDistribution': `Distribuția solicitărilor`,
+    'requestMessage': `Mesaj`,
     'requestNotificationsDescription': `Doriți să fiți notificat prin e-mail despre solicitările noi ale pacienților sau la primirea documentelor?`,
     'requestNotificationsTitle': `Notificări pentru solicitări`,
     'retry': `Încercați din nou`,
@@ -3010,6 +3065,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Da`
   },
   'ru-RU': {
+    'acceptRequest': `Принять`,
     'actionCancel': `Отменить запрос`,
     'actionComplete': `Завершить`,
     'actionConfirm': `Подтвердить приём`,
@@ -3026,6 +3082,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Заблокировать пациента`,
     'chatNotificationsDescription': `Хотите получать уведомления по электронной почте о входящих сообщениях пациентов в чате?`,
     'chatNotificationsTitle': `Уведомления о сообщениях в чате`,
+    'chatRequest': `Чат`,
     'chatsTitle': `Чаты`,
     'chooseNewProfile': `Выбрать новый профиль`,
     'city': `Город`,
@@ -3052,6 +3109,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Дата`,
     'dateOfBirth': `Дата рождения`,
+    'declineRequest': `Отклонить`,
     'deletePatient': `Удалить пациента`,
     'deletePatientDescription': ({ name }): string => {
       return `Вы действительно хотите удалить пациента ${name}?`
@@ -3129,6 +3187,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Направления`,
     'navRequests': `Запросы`,
     'navSettings': `Настройки`,
+    'newPatientEntry': `Новый пациент`,
     'newService': `Новая услуга`,
     'newsTitle': `Новости`,
     'no': `Нет`,
@@ -3229,6 +3288,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Показывает все направления.`,
     'requestDetail': `Запрос`,
     'requestDistribution': `Распределение запросов`,
+    'requestMessage': `Сообщение`,
     'requestNotificationsDescription': `Хотите получать уведомления по электронной почте о новых запросах пациентов или о поступлении документов?`,
     'requestNotificationsTitle': `Уведомления о запросах`,
     'retry': `Повторить попытку`,
@@ -3284,6 +3344,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'yes': `Да`
   },
   'tr-TR': {
+    'acceptRequest': `Kabul et`,
     'actionCancel': `Talebi iptal et`,
     'actionComplete': `Tamamla`,
     'actionConfirm': `Randevuyu onayla`,
@@ -3300,6 +3361,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'blockPatient': `Hastayı engelle`,
     'chatNotificationsDescription': `Hastalardan gelen sohbet mesajları hakkında e-posta ile bilgilendirilmek ister misiniz?`,
     'chatNotificationsTitle': `Sohbet mesajı bildirimleri`,
+    'chatRequest': `Sohbet`,
     'chatsTitle': `Sohbetler`,
     'chooseNewProfile': `Yeni profil seç`,
     'city': `Şehir`,
@@ -3326,6 +3388,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     },
     'date': `Tarih`,
     'dateOfBirth': `Doğum tarihi`,
+    'declineRequest': `Reddet`,
     'deletePatient': `Hastayı sil`,
     'deletePatientDescription': ({ name }): string => {
       return `${name} adlı hastayı silmek istediğinizden emin misiniz?`
@@ -3403,6 +3466,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'navReferrals': `Sevkler`,
     'navRequests': `Talepler`,
     'navSettings': `Ayarlar`,
+    'newPatientEntry': `Yeni hasta`,
     'newService': `Yeni hizmet`,
     'newsTitle': `Haberler`,
     'no': `Hayır`,
@@ -3503,6 +3567,7 @@ export const administrationTranslation: Translation<AdministrationTranslationLoc
     'referralsDescription': `Tüm sevkleri gösterir.`,
     'requestDetail': `Talep`,
     'requestDistribution': `Talep dağılımı`,
+    'requestMessage': `Mesaj`,
     'requestNotificationsDescription': `Yeni hasta talepleri veya belge alındığında e-posta ile bilgilendirilmek ister misiniz?`,
     'requestNotificationsTitle': `Talep bildirimleri`,
     'retry': `Tekrar dene`,

@@ -172,6 +172,11 @@
   "sickNote": "Sick note",
   "loadingAppointment": "Loading appointment…",
   "openChat": "Open chat",
+  "communicationPermissionTitle": "Communication permission",
+  "communicationPermissionMessage": "You can ask for permission to communicate with this practice.",
+  "askCommunicationPermission": "Ask permission",
+  "communicationRequestPendingTitle": "Communication request",
+  "communicationRequestPendingMessage": "The request is still being processed or has been declined.",
   "noTimeSlots": "No appointments on this day.",
   "patientRequestStatus": "{status, select, requested{Requested} inProgress{In progress} confirmed{Confirmed} ready{Ready for pickup} completed{Completed} cancelled{Cancelled} other{}}",
   "@patientRequestStatus": {

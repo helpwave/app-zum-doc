@@ -19,7 +19,7 @@ export function usePracticeOnboardingStatus(
   return useQuery({
     ...options,
     queryKey: onboardingKeys.status,
-    queryFn: client.fetchPracticeOnboardingStatus,
+    queryFn: () => client.fetchPracticeOnboardingStatus(),
   })
 }
 
@@ -30,7 +30,7 @@ export function usePracticeMyData(
   return useQuery({
     ...options,
     queryKey: onboardingKeys.myData,
-    queryFn: client.fetchPracticeMyData,
+    queryFn: () => client.fetchPracticeMyData(),
   })
 }
 
@@ -41,7 +41,7 @@ export function usePracticeEncryptionData(
   return useQuery({
     ...options,
     queryKey: onboardingKeys.encryption,
-    queryFn: client.fetchPracticeEncryptionData,
+    queryFn: () => client.fetchPracticeEncryptionData(),
   })
 }
 

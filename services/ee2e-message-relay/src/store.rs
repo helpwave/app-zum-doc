@@ -1,0 +1,300 @@
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Utc};
+use diesel::pg::PgConnection;
+use diesel::prelude::*;
+use diesel::r2d2::{ConnectionManager, Pool, PooledConnection};
+use diesel::upsert::excluded;
+use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
+
+use crate::schema::{relay_groups, relay_members, relay_messages};
+
+const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
+const CONNECT_WAIT: Duration = Duration::from_secs(60);
+
+type DbPool = Pool<ConnectionManager<PgConnection>>;
+
+#[derive(Clone)]
+pub struct RelayStore {
+    pool: DbPool,
+}
+
+#[derive(Debug)]
+pub struct StoreError {
+    message: String,
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+#[derive(Clone, Debug)]
+pub struct StoredGroup {
+    pub group_id: Vec<u8>,
+    pub epoch: u64,
+    pub owner: Vec<u8>,
+    pub members: Vec<Vec<u8>>,
+}
+
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = relay_groups, check_for_backend(diesel::pg::Pg))]
+struct GroupRow {
+    group_id: Vec<u8>,
+    epoch: i64,
+    owner: Vec<u8>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = relay_groups)]
+struct NewGroup {
+    group_id: Vec<u8>,
+    epoch: i64,
+    owner: Vec<u8>,
+}
+
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = relay_members, check_for_backend(diesel::pg::Pg))]
+struct MemberRow {
+    group_id: Vec<u8>,
+    member: Vec<u8>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = relay_members)]
+struct NewMember {
+    group_id: Vec<u8>,
+    member: Vec<u8>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = relay_messages)]
+struct NewMessage {
+    group_id: Vec<u8>,
+    epoch: i64,
+    sender: Vec<u8>,
+    message_cipher: Vec<u8>,
+    server_receive_date: DateTime<Utc>,
+}
+
+impl RelayStore {
+    pub fn connect(database_url: &str) -> Result<Self, StoreError> {
+        ensure_database(database_url)?;
+        let manager = ConnectionManager::<PgConnection>::new(database_url);
+        let pool = Pool::builder()
+            .max_size(8)
+            .connection_timeout(Duration::from_secs(5))
+            .build(manager)
+            .map_err(db_err)?;
+        wait_for_connection(&pool)?;
+        let mut connection = pool.get().map_err(db_err)?;
+        connection.run_pending_migrations(MIGRATIONS).map_err(db_err)?;
+        Ok(Self { pool })
+    }
+
+    pub fn load_groups(&self) -> Result<Vec<StoredGroup>, StoreError> {
+        let mut connection = self.connection()?;
+        let groups = relay_groups::table
+            .select(GroupRow::as_select())
+            .load(&mut connection)
+            .map_err(db_err)?;
+        let members = relay_members::table
+            .select(MemberRow::as_select())
+            .load(&mut connection)
+            .map_err(db_err)?;
+        Ok(groups
+            .into_iter()
+            .map(|group| {
+                let group_members = members
+                    .iter()
+                    .filter(|member| member.group_id == group.group_id)
+                    .map(|member| member.member.clone())
+                    .collect();
+                StoredGroup {
+                    group_id: group.group_id,
+                    epoch: u64::try_from(group.epoch).unwrap_or(0),
+                    owner: group.owner,
+                    members: group_members,
+                }
+            })
+            .collect())
+    }
+
+    pub fn save_group(&self, group_id: &[u8], epoch: u64, owner: &[u8], members: &[Vec<u8>]) -> Result<(), StoreError> {
+        let epoch = i64::try_from(epoch).map_err(|_| StoreError::new("epoch is too large"))?;
+        let group = NewGroup {
+            group_id: group_id.to_vec(),
+            epoch,
+            owner: owner.to_vec(),
+        };
+        let member_rows: Vec<NewMember> = members
+            .iter()
+            .map(|member| NewMember {
+                group_id: group_id.to_vec(),
+                member: member.clone(),
+            })
+            .collect();
+        let mut connection = self.connection()?;
+        connection
+            .transaction::<(), diesel::result::Error, _>(|connection| {
+                diesel::insert_into(relay_groups::table)
+                    .values(&group)
+                    .on_conflict(relay_groups::group_id)
+                    .do_update()
+                    .set((
+                        relay_groups::epoch.eq(excluded(relay_groups::epoch)),
+                        relay_groups::owner.eq(excluded(relay_groups::owner)),
+                    ))
+                    .execute(connection)?;
+                diesel::delete(relay_members::table.filter(relay_members::group_id.eq(group_id)))
+                    .execute(connection)?;
+                diesel::insert_into(relay_members::table)
+                    .values(&member_rows)
+                    .execute(connection)?;
+                Ok(())
+            })
+            .map_err(db_err)
+    }
+
+    pub fn save_message(&self, group_id: &[u8], epoch: u64, sender: &[u8], message_cipher: &[u8]) -> Result<(), StoreError> {
+        let epoch = i64::try_from(epoch).map_err(|_| StoreError::new("epoch is too large"))?;
+        let row = NewMessage {
+            group_id: group_id.to_vec(),
+            epoch,
+            sender: sender.to_vec(),
+            message_cipher: message_cipher.to_vec(),
+            server_receive_date: Utc::now(),
+        };
+        let mut connection = self.connection()?;
+        diesel::insert_into(relay_messages::table)
+            .values(&row)
+            .execute(&mut connection)
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    fn connection(&self) -> Result<PooledConnection<ConnectionManager<PgConnection>>, StoreError> {
+        self.pool.get().map_err(db_err)
+    }
+}
+
+impl StoreError {
+    fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+fn ensure_database(database_url: &str) -> Result<(), StoreError> {
+    let (admin_url, name) = admin_database(database_url)?;
+    if name == "postgres" {
+        return establish(&admin_url).map(|_| ());
+    }
+    if !valid_database_name(&name) {
+        return Err(StoreError::new("database name is invalid"));
+    }
+    let mut connection = establish(&admin_url)?;
+    if database_exists(&mut connection, &name)? {
+        return Ok(());
+    }
+    match diesel::sql_query(format!("CREATE DATABASE \"{name}\"")).execute(&mut connection) {
+        Ok(_) => Ok(()),
+        Err(error) if error.to_string().contains("already exists") => Ok(()),
+        Err(error) => Err(db_err(error)),
+    }
+}
+
+fn database_exists(connection: &mut PgConnection, name: &str) -> Result<bool, StoreError> {
+    #[derive(QueryableByName)]
+    struct Found {
+        #[diesel(sql_type = diesel::sql_types::Integer)]
+        found: i32,
+    }
+
+    let rows = diesel::sql_query("SELECT 1 AS found FROM pg_database WHERE datname = $1")
+        .bind::<diesel::sql_types::Text, _>(name)
+        .load::<Found>(connection)
+        .map_err(db_err)?;
+    Ok(rows.iter().any(|row| row.found == 1))
+}
+
+fn admin_database(database_url: &str) -> Result<(String, String), StoreError> {
+    let (base, query) = match database_url.split_once('?') {
+        Some((base, query)) => (base, Some(query)),
+        None => (database_url, None),
+    };
+    let (prefix, name) = base.rsplit_once('/').ok_or_else(|| StoreError::new("database url is invalid"))?;
+    if name.is_empty() || prefix.is_empty() {
+        return Err(StoreError::new("database url is invalid"));
+    }
+    let mut admin_url = format!("{prefix}/postgres");
+    if let Some(query) = query {
+        admin_url.push('?');
+        admin_url.push_str(query);
+    }
+    Ok((admin_url, name.to_string()))
+}
+
+fn valid_database_name(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+fn establish(database_url: &str) -> Result<PgConnection, StoreError> {
+    let deadline = Instant::now() + CONNECT_WAIT;
+    loop {
+        match PgConnection::establish(database_url) {
+            Ok(connection) => return Ok(connection),
+            Err(error) if Instant::now() >= deadline => return Err(db_err(error)),
+            Err(_) => std::thread::sleep(Duration::from_millis(300)),
+        }
+    }
+}
+
+fn wait_for_connection(pool: &DbPool) -> Result<(), StoreError> {
+    let deadline = Instant::now() + CONNECT_WAIT;
+    loop {
+        match pool.get() {
+            Ok(_) => return Ok(()),
+            Err(error) if Instant::now() >= deadline => return Err(db_err(error)),
+            Err(_) => std::thread::sleep(Duration::from_millis(300)),
+        }
+    }
+}
+
+fn db_err(error: impl std::fmt::Display) -> StoreError {
+    eprintln!("ee2e message relay database: {error}");
+    StoreError::new("relay is unavailable")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_group_is_loaded_and_message_is_stored() {
+        let Ok(url) = std::env::var("RELAY_TEST_DATABASE_URL") else {
+            return;
+        };
+        let store = RelayStore::connect(&url).unwrap();
+        let group_id = b"group-id-0123456".to_vec();
+        let owner = vec![1u8; 16];
+        let member = vec![2u8; 16];
+        store.save_group(&group_id, 3, &owner, &[member.clone()]).unwrap();
+        store.save_message(&group_id, 3, &owner, b"cipher").unwrap();
+        let groups = store.load_groups().unwrap();
+        let group = groups.iter().find(|group| group.group_id == group_id).unwrap();
+        assert_eq!(group.epoch, 3);
+        assert_eq!(group.members, vec![member]);
+        let mut connection = store.connection().unwrap();
+        let count: i64 = relay_messages::table
+            .filter(relay_messages::group_id.eq(&group_id))
+            .count()
+            .get_result(&mut connection)
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+}

@@ -172,6 +172,11 @@
   "sickNote": "Βεβαίωση ασθενείας",
   "loadingAppointment": "Φόρτωση ραντεβού…",
   "openChat": "Άνοιγμα συνομιλίας",
+  "communicationPermissionTitle": "Άδεια επικοινωνίας",
+  "communicationPermissionMessage": "Μπορείς να ζητήσεις άδεια για να επικοινωνήσεις με αυτό το ιατρείο.",
+  "askCommunicationPermission": "Αίτημα άδειας",
+  "communicationRequestPendingTitle": "Αίτημα επικοινωνίας",
+  "communicationRequestPendingMessage": "Το αίτημα βρίσκεται ακόμη σε επεξεργασία ή έχει απορριφθεί.",
   "noTimeSlots": "Δεν υπάρχουν διαθέσιμα ραντεβού αυτήν την ημέρα.",
   "patientRequestStatus": "{status, select, requested{Υποβλήθηκε} inProgress{Σε εξέλιξη} confirmed{Επιβεβαιώθηκε} ready{Έτοιμο για παραλαβή} completed{Ολοκληρώθηκε} cancelled{Ακυρώθηκε} other{}}",
   "@patientRequestStatus": {

@@ -1,0 +1,101 @@
+# Portal API
+
+HTTP service for one practice. Source: `services/portal`. Request bodies and return values are CBOR. The practice dashboard calls `POST /v1/call` with a method name and arguments. Each row below is one method on that path.
+
+Patient clients do not call this service. They read the office from the directory and send through the inbox and the message relay. The portal is the practice side of those paths.
+
+| Method | Authorization | Path | Function | Body | Return |
+| --- | --- | --- | --- | --- | --- |
+| GET | Public | `/health` | Reports that the portal process is up. | — | `Health` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticePatients`. Returns the patients stored for this practice. | — | `PracticePatients` |
+| POST | SelfManaged | `/v1/call` | `createPracticePatient`. Creates a patient from a first name, last name, and date of birth. | `NewPracticePatient` | `PracticePatient` |
+| POST | SelfManaged | `/v1/call` | `deletePracticePatient`. Removes the patient with the given profile id. | `PracticePatientId` | — |
+| POST | SelfManaged | `/v1/call` | `setPracticePatientBlocked`. Sets whether that patient is blocked. | `PracticePatientBlock` | `PracticePatient` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeOverview`. Returns the dashboard counts for one office, including today's appointments and open requests. | `PracticeOverviewQuery` | `PracticeOverview` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeRequests`. Lists requests for one office. Kind and status narrow the list. | `PracticeRequestFilter` | `PracticeRequests` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeRequest`. Returns one request by id. | `PracticeRequestId` | `PracticeRequest` |
+| POST | SelfManaged | `/v1/call` | `updatePatientRequestStatus`. Moves a request to a new status when that transition is allowed. Confirming a chat request opens the channel. | `PatientRequestStatus` | `PracticeRequest` |
+| POST | SelfManaged | `/v1/call` | `fetchDoctorsOffice`. Returns the office profile for a locale. | `DoctorsOfficeId` | `DoctorsOffice` |
+| POST | SelfManaged | `/v1/call` | `updateDoctorsOffice`. Updates the office profile, including address, opening hours, and services. | `DoctorsOfficeUpdate` | `DoctorsOffice` |
+| POST | SelfManaged | `/v1/call` | `fetchSpecializations`. Returns the specialization list for a locale. | `SpecializationQuery` | `Specializations` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeOnboardingStatus`. Reports whether the office profile and the practice public key are present. | — | `PracticeOnboardingStatus` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeEncryptionData`. Returns the practice public key stored during onboarding. | — | `PracticeEncryptionData` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeMyData`. Returns the practice name and address. | — | `PracticeMyData` |
+| POST | SelfManaged | `/v1/call` | `uploadPracticePublicKey`. Stores the practice public key and reports the onboarding flags. | `PracticePublicKey` | `PracticeOnboardingStatus` |
+| POST | SelfManaged | `/v1/call` | `completePracticeOnboarding`. Saves the office name, address, and specializations and marks the office as set up. | `PracticeOnboarding` | `DoctorsOffice` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeConversations`. Returns the practice conversation list. | — | `PracticeConversations` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeConversation`. Returns one conversation by id. | `PracticeConversationId` | `PracticeConversation` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeMessages`. Returns the messages stored for one conversation. | `PracticeConversationId` | `PracticeMessages` |
+| POST | SelfManaged | `/v1/call` | `markPracticeConversationRead`. Clears the unread count on that conversation. | `PracticeConversationId` | `PracticeConversations` |
+| POST | SelfManaged | `/v1/call` | `sendPracticeMessage`. Appends an outgoing message to a conversation and queues it for the patient. | `PracticeMessageSend` | `PracticeMessages` |
+| GET | SelfManaged | `/v1/devices/{device}/welcome` | Returns the group welcome for a device whose request is already confirmed. | — | `GroupWelcome` |
+| GET | SelfManaged | `/v1/groups/{group}/items` | Returns sealed items for that group after an optional cursor. | — | `GroupItems` |
+| POST | SelfManaged | `/v1/groups/{group}/items` | Accepts one sealed message for that group. | `GroupItem` | `GroupItemResult` |
+
+## Types
+
+### Health
+
+### PracticePatients
+
+### NewPracticePatient
+
+### PracticePatient
+
+### PracticePatientId
+
+### PracticePatientBlock
+
+### PracticeOverviewQuery
+
+### PracticeOverview
+
+### PracticeRequestFilter
+
+### PracticeRequests
+
+### PracticeRequestId
+
+### PracticeRequest
+
+### PatientRequestStatus
+
+### DoctorsOfficeId
+
+### DoctorsOffice
+
+### DoctorsOfficeUpdate
+
+### SpecializationQuery
+
+### Specializations
+
+### PracticeOnboardingStatus
+
+### PracticeEncryptionData
+
+### PracticeMyData
+
+### PracticePublicKey
+
+### PracticeOnboarding
+
+### PracticeConversations
+
+### PracticeConversationId
+
+### PracticeConversation
+
+### PracticeMessages
+
+### PracticeMessageSend
+
+### GroupWelcome
+
+### GroupItems
+
+### GroupItem
+
+### GroupItemResult
+
+When `APP_ENV` is `development`, every response also allows any origin, the methods GET, POST, and OPTIONS, and the `content-type` header.

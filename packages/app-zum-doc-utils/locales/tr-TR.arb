@@ -172,6 +172,11 @@
   "sickNote": "Hastalık raporu",
   "loadingAppointment": "Randevu yükleniyor…",
   "openChat": "Sohbeti aç",
+  "communicationPermissionTitle": "İletişim izni",
+  "communicationPermissionMessage": "Bu muayenehaneyle iletişim kurmak için izin isteyebilirsin.",
+  "askCommunicationPermission": "İzin iste",
+  "communicationRequestPendingTitle": "İletişim isteği",
+  "communicationRequestPendingMessage": "İstek hâlâ işleniyor veya reddedildi.",
   "noTimeSlots": "Bu gün için uygun randevu yok.",
   "patientRequestStatus": "{status, select, requested{Talep edildi} inProgress{İşleniyor} confirmed{Onaylandı} ready{Teslime hazır} completed{Tamamlandı} cancelled{İptal edildi} other{}}",
   "@patientRequestStatus": {

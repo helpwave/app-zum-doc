@@ -172,6 +172,11 @@
   "sickNote": "Baja médica",
   "loadingAppointment": "Cargando cita…",
   "openChat": "Abrir chat",
+  "communicationPermissionTitle": "Permiso de comunicación",
+  "communicationPermissionMessage": "Puedes pedir permiso para comunicarte con esta consulta.",
+  "askCommunicationPermission": "Pedir permiso",
+  "communicationRequestPendingTitle": "Solicitud de comunicación",
+  "communicationRequestPendingMessage": "La solicitud todavía se está tramitando o ha sido rechazada.",
   "noTimeSlots": "No hay citas disponibles este día.",
   "patientRequestStatus": "{status, select, requested{Solicitada} inProgress{En curso} confirmed{Confirmada} ready{Lista para recoger} completed{Completada} cancelled{Cancelada} other{}}",
   "@patientRequestStatus": {

@@ -172,6 +172,11 @@
   "sickNote": "Ziekmelding",
   "loadingAppointment": "Afspraak laden…",
   "openChat": "Chat openen",
+  "communicationPermissionTitle": "Toestemming om te communiceren",
+  "communicationPermissionMessage": "Je kunt toestemming vragen om met deze praktijk te communiceren.",
+  "askCommunicationPermission": "Toestemming vragen",
+  "communicationRequestPendingTitle": "Communicatieverzoek",
+  "communicationRequestPendingMessage": "Het verzoek wordt nog verwerkt of is afgewezen.",
   "noTimeSlots": "Geen afspraken op deze dag.",
   "patientRequestStatus": "{status, select, requested{Aangevraagd} inProgress{In behandeling} confirmed{Bevestigd} ready{Klaar om op te halen} completed{Afgerond} cancelled{Geannuleerd} other{}}",
   "@patientRequestStatus": {

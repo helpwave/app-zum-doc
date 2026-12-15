@@ -21,7 +21,7 @@ export type HomeSummary = {
   recentRequests: RequestBase[],
 }
 
-export type PatientRequest = Appointment | Prescription | Referral
+export type PatientRequest = Appointment | Prescription | Referral | ChatCommunication
 
 export type PracticeRequest = PatientRequest & {
   patient: PatientProfileSummary,
@@ -82,6 +82,9 @@ const nextStatusesByKind: Record<
   referral: {
     inProgress: ['completed', 'cancelled'],
   },
+  chat: {
+    requested: ['confirmed', 'cancelled'],
+  },
 }
 
 export function nextPatientRequestStatuses(
@@ -123,6 +126,12 @@ export function isPracticeReferral(
   return request.kind === 'referral'
 }
 
+export function isPracticeChat(
+  request: PracticeRequest
+): request is ChatCommunication & { patient: PatientProfileSummary } {
+  return request.kind === 'chat'
+}
+
 export type Appointment = RequestBase & {
   date: string,
   time: string,
@@ -160,6 +169,13 @@ export type CreatePrescriptionInput = {
 export type Referral = RequestBase & {
   specialization: string,
   reason: string,
+}
+
+export type ChatCommunication = RequestBase & {
+  firstName: string,
+  lastName: string,
+  dateOfBirth: Date,
+  message: string,
 }
 
 export type CreateReferralInput = {

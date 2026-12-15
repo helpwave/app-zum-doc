@@ -1,0 +1,27 @@
+[package]
+name = "ee2e-message-relay"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["net"]
+net = ["dep:tokio"]
+server = ["net", "dep:chrono", "dep:diesel", "dep:diesel_migrations"]
+
+[dependencies]
+chrono = { version = "0.4", optional = true }
+ciborium = "0.2"
+diesel = { version = "2.2", optional = true, features = ["postgres", "r2d2", "chrono"] }
+diesel_migrations = { version = "2.2", optional = true }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+tokio = { version = "1", optional = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time = "1"
+
+[[bin]]
+name = "ee2e-message-relay"
+path = "src/main.rs"
+required-features = ["server"]

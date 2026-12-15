@@ -1,8 +1,8 @@
 import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
+import { useOfficeConversations } from "@/hooks/useOfficeChat"
 import type { ConversationPreview } from "@app-zum-doc/utils/api"
-import { useConversations } from "@app-zum-doc/utils/hooks"
 import {
   SearchBar,
 } from "@helpwave/hightide-native/components"
@@ -34,13 +34,13 @@ export default function ChatListScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const [search, setSearch] = useState("")
-  const conversationsQuery = useConversations()
+  const officeQuery = useOfficeConversations()
   const conversations = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return (conversationsQuery.data ?? []).filter((conversation) =>
+    return (officeQuery.data ?? []).filter((conversation) =>
       conversationMatchesSearch(conversation, query),
     )
-  }, [conversationsQuery.data, search])
+  }, [officeQuery.data, search])
 
   return (
     <View
@@ -71,11 +71,11 @@ export default function ChatListScreen() {
       </AppBar>
 
       <QueryState
-        isPending={conversationsQuery.isPending}
-        isError={conversationsQuery.isError}
-        error={conversationsQuery.error}
+        isPending={officeQuery.isPending}
+        isError={officeQuery.isError}
+        error={officeQuery.error}
         onRetry={() => {
-          void conversationsQuery.refetch()
+          void officeQuery.refetch()
         }}
         loadingLabel={t("loadingChats")}
       >

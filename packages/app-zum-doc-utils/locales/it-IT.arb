@@ -172,6 +172,11 @@
   "sickNote": "Certificato di malattia",
   "loadingAppointment": "Caricamento appuntamento…",
   "openChat": "Apri chat",
+  "communicationPermissionTitle": "Permesso di comunicazione",
+  "communicationPermissionMessage": "Puoi chiedere il permesso di comunicare con questo studio.",
+  "askCommunicationPermission": "Chiedi il permesso",
+  "communicationRequestPendingTitle": "Richiesta di comunicazione",
+  "communicationRequestPendingMessage": "La richiesta è ancora in elaborazione oppure è stata rifiutata.",
   "noTimeSlots": "Nessun appuntamento disponibile in questo giorno.",
   "patientRequestStatus": "{status, select, requested{Richiesto} inProgress{In lavorazione} confirmed{Confermato} ready{Pronto per il ritiro} completed{Completato} cancelled{Annullato} other{}}",
   "@patientRequestStatus": {

@@ -6,6 +6,7 @@ import { ChatMessageItem } from "@/components/chat-message-item"
 import { Composer } from "@/components/composer"
 import { QueryState } from "@/components/query-state"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
+import { useOfficeConversations, useOfficeMessages, useSendOfficeMessage } from "@/hooks/useOfficeChat"
 import { useKeyBoard } from "@/hooks/useKeyBoardIsVisible"
 import {
   useConversation,
@@ -31,34 +32,53 @@ export default function ChatThreadScreen() {
   const { theme } = useAzdTheme()
   const { id } = useLocalSearchParams<{ id: string }>()
   const conversationId = typeof id === "string" ? id : ""
+  const isOfficeGroup = /^[0-9a-f]{32}$/.test(conversationId)
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const markedReadFor = useRef<string | null>(null)
 
   const conversationQuery = useConversation({ parameters: { conversationId} })
   const messagesQuery = useMessages({ parameters: { conversationId } })
+  const officeConversations = useOfficeConversations()
+  const officeMessages = useOfficeMessages(isOfficeGroup ? conversationId : null)
   const markRead = useMarkConversationRead()
   const sendMessage = useSendMessage({ conversationId })
+  const sendOfficeMessage = useSendOfficeMessage()
   const resolveCard = useResolveCardAction({ conversationId })
 
   useEffect(() => {
-    if (!conversationId || markedReadFor.current === conversationId) {
+    if (!conversationId || isOfficeGroup || markedReadFor.current === conversationId) {
       return
     }
     markedReadFor.current = conversationId
     markRead.mutate(conversationId)
-  }, [conversationId, markRead])
+  }, [conversationId, isOfficeGroup, markRead])
 
-  const isPending = conversationQuery.isPending || messagesQuery.isPending
-  const isError = conversationQuery.isError || messagesQuery.isError
-  const error = conversationQuery.error ?? messagesQuery.error
+  const isPending = isOfficeGroup
+    ? officeMessages.isPending
+    : conversationQuery.isPending || messagesQuery.isPending
+  const isError = isOfficeGroup
+    ? officeMessages.isError
+    : conversationQuery.isError || messagesQuery.isError
+  const error = isOfficeGroup
+    ? officeMessages.error
+    : conversationQuery.error ?? messagesQuery.error
+  const messages = isOfficeGroup ? (officeMessages.data ?? []) : (messagesQuery.data ?? [])
+  const activeSend = isOfficeGroup ? sendOfficeMessage : sendMessage
 
   const refetch = () => {
+    if (isOfficeGroup) {
+      void officeMessages.refetch()
+      void officeConversations.refetch()
+      return
+    }
     void conversationQuery.refetch()
     void messagesQuery.refetch()
   }
 
-  const user = conversationQuery.data?.user
+  const user = isOfficeGroup
+    ? officeConversations.data?.find((item) => item.id === conversationId)?.user
+    : conversationQuery.data?.user
   const { isVisible: isKeyboardVisible } = useKeyBoard()
 
   return (
@@ -113,7 +133,7 @@ export default function ChatThreadScreen() {
         loadingLabel={t("loadingMessages")}
       >
         <ChatMessageList style={{ flex: 1 }}>
-          {(messagesQuery.data ?? []).map((item) => (
+          {messages.map((item) => (
             <ChatMessageItem
               key={item.id}
               message={item}
@@ -131,12 +151,16 @@ export default function ChatThreadScreen() {
         <Composer
           placeholder={t("messagePlaceholder")}
           onSend={(text) => {
+            if (isOfficeGroup) {
+              sendOfficeMessage.mutate({ group: conversationId, text })
+              return
+            }
             sendMessage.mutate(text)
           }}
-          isSending={sendMessage.isPending}
+          isSending={activeSend.isPending}
           errorMessage={
-            sendMessage.isError
-              ? (sendMessage.error?.message ?? t("errorUnknown"))
+            activeSend.isError
+              ? (activeSend.error?.message ?? t("errorUnknown"))
               : null
           }
           style={{paddingBottom: isKeyboardVisible ? theme.padding.xl : insets.bottom + theme.padding.md }}

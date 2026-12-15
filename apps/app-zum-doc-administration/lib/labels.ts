@@ -17,6 +17,9 @@ export function requestTypeLabel(
   if (kind === 'prescription') {
     return t('filterPrescriptions')
   }
+  if (kind === 'chat') {
+    return t('chatRequest')
+  }
   return t('filterReferrals')
 }
 

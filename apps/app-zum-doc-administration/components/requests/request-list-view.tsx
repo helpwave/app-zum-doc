@@ -41,6 +41,7 @@ export function RequestListView({
       locale,
       kind,
     },
+    refetchInterval: 2000,
   })
 
   const requests = useMemo(() => {
@@ -63,6 +64,7 @@ export function RequestListView({
       appointment: items.filter((request) => request.kind === 'appointment').length,
       prescription: items.filter((request) => request.kind === 'prescription').length,
       referral: items.filter((request) => request.kind === 'referral').length,
+      chat: items.filter((request) => request.kind === 'chat').length,
     }
   }, [requestsQuery.data])
 
@@ -77,7 +79,7 @@ export function RequestListView({
         </div>
 
         {showKindCounts && (
-          <div className="grid grid-cols-1 desktop:grid-cols-3 gap-4 w-full">
+          <div className="grid grid-cols-1 desktop:grid-cols-4 gap-4 w-full">
             <Link href={requestKindPath('appointment')} className="min-w-0">
               <Card title={requestTypeLabel('appointment', t)}>
                 <span className="text-4xl font-semibold leading-none">
@@ -99,6 +101,11 @@ export function RequestListView({
                 </span>
               </Card>
             </Link>
+            <Card title={requestTypeLabel('chat', t)}>
+              <span className="text-4xl font-semibold leading-none">
+                {kindCounts.chat}
+              </span>
+            </Card>
           </div>
         )}
 

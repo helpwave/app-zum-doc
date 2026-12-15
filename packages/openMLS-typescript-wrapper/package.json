@@ -1,0 +1,26 @@
+{
+  "name": "@app-zum-doc/openmls-typescript-wrapper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript OpenMLS office wrapper",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf node_modules",
+    "build": "node -e \"process.exit(0)\"",
+    "lint": "tsc --noEmit",
+    "test": "node -e \"process.exit(0)\""
+  },
+  "dependencies": {
+    "cbor-x": "^1.6.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2"
+  }
+}

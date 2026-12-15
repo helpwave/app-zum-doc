@@ -61,7 +61,7 @@ export function usePracticePatients(
   return useQuery({
     ...options,
     queryKey: practiceKeys.patients,
-    queryFn: client.fetchPracticePatients,
+    queryFn: () => client.fetchPracticePatients(),
   })
 }
 
@@ -182,6 +182,7 @@ type UpdatePatientRequestStatusVariables = {
   kind: PatientRequestType,
   status: PatientRequestStatus,
   locale: AppLocale,
+  profileId?: string,
 }
 
 export function useUpdatePatientRequestStatus(
@@ -223,6 +224,7 @@ export function useUpdatePatientRequestStatus(
         )
       }
       await queryClient.invalidateQueries({ queryKey: practiceKeys.all })
+      await queryClient.invalidateQueries({ queryKey: practiceConversationKeys.all })
       await queryClient.invalidateQueries({ queryKey: homeKeys.all })
       await onSuccess?.(...args)
     },
@@ -265,7 +267,7 @@ export function usePracticeConversations(
   return useQuery({
     ...options,
     queryKey: practiceConversationKeys.list,
-    queryFn: client.fetchPracticeConversations,
+    queryFn: () => client.fetchPracticeConversations(),
   })
 }
 

@@ -172,6 +172,11 @@
   "sickNote": "Больничный лист",
   "loadingAppointment": "Загрузка приёма…",
   "openChat": "Открыть чат",
+  "communicationPermissionTitle": "Разрешение на общение",
+  "communicationPermissionMessage": "Вы можете запросить разрешение на общение с этой практикой.",
+  "askCommunicationPermission": "Запросить разрешение",
+  "communicationRequestPendingTitle": "Запрос на общение",
+  "communicationRequestPendingMessage": "Запрос ещё обрабатывается или был отклонён.",
   "noTimeSlots": "На этот день нет свободного времени для приёма.",
   "patientRequestStatus": "{status, select, requested{Запрошено} inProgress{В обработке} confirmed{Подтверждено} ready{Готово к получению} completed{Завершено} cancelled{Отменено} other{}}",
   "@patientRequestStatus": {
