@@ -12,14 +12,25 @@ Authorization in the service pages is one of:
 
 ```mermaid
 flowchart LR
-  app[App zum Doc app]
-  frame[Browser frame]
-  dashboard[Practice dashboard]
-  directory[Directory]
-  inbox[Inbox server]
-  relay[Message relay]
-  medication[Medication search]
-  portal[Portal]
+  subgraph patient [Patient]
+    direction TB
+    app[App zum Doc app]
+    frame[Browser frame]
+  end
+
+  subgraph infrastructure [helpwave infrastructure]
+    direction TB
+    medication[Medication search]
+    directory[Directory]
+    inbox[Inbox server]
+    relay[Message relay]
+  end
+
+  subgraph practice [Practice]
+    direction TB
+    dashboard[Practice dashboard]
+    portal[Portal]
+  end
 
   app --> directory
   app --> inbox
