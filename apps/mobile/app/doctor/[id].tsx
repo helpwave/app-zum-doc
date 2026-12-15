@@ -63,30 +63,40 @@ export default function DoctorDetailScreen() {
       return
     }
     setIsStartingChat(true)
-    try {
-      const groupId = await practiceGroupId(office.id, office.name)
-      if (groupId !== null) {
-        await queryClient.invalidateQueries({ queryKey: ["office"] })
+    const groupId = await practiceGroupId(office.id, office.name).catch(() => undefined)
+    if (groupId === undefined) {
+      setSnackbarMessage(t("errorTitle"))
+      setIsStartingChat(false)
+      return
+    }
+    if (groupId !== null) {
+      const didInvalidate = await queryClient
+        .invalidateQueries({ queryKey: ["office"] })
+        .then(() => true, () => false)
+      setIsStartingChat(false)
+      if (didInvalidate) {
         router.push({
           pathname: "/chat/[id]",
           params: { id: groupId },
         })
-        return
+      } else {
+        setSnackbarMessage(t("errorTitle"))
       }
-      const requestedAt = await latestCommunicationRequest(office.id)
-      if (requestedAt !== null && isRecentCommunicationRequest(requestedAt)) {
-        setChatDialog("pending")
-        setIsChatDialogOpen(true)
-        return
-      }
-      setChatDialog("ask")
-      setIsChatDialogOpen(true)
-    } catch {
-      setSnackbarMessage(t("errorTitle"))
-    } finally {
-      setIsStartingChat(false)
+      return
     }
-  }, [isStartingChat, office, router, t])
+    const requestedAt = await latestCommunicationRequest(office.id).catch(() => undefined)
+    if (requestedAt === undefined) {
+      setSnackbarMessage(t("errorTitle"))
+      setIsStartingChat(false)
+      return
+    }
+    setChatDialog(
+      requestedAt !== null && isRecentCommunicationRequest(requestedAt) ? "pending" : "ask",
+    )
+    setIsChatDialogOpen(true)
+    setIsStartingChat(false)
+  }, [isStartingChat, office, router, setIsChatDialogOpen, t])
+  
   const askCommunicationPermission = useCallback(() => {
     if (office === undefined) {
       return
