@@ -1,4 +1,4 @@
-import type { PatientRequestType } from "@app-zum-doc/utils/api"
+import type { PatientRequestType } from "@app-zum-doc/core/api"
 
 export const homeQuickActions: readonly {
   id: PatientRequestType

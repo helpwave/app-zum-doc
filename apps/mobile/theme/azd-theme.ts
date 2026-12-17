@@ -1,7 +1,7 @@
 import {
   azdThemeTokens,
   type AzdThemeTokens,
-} from "@app-zum-doc/utils/theme"
+} from "@app-zum-doc/core/theme"
 import { HightideConfigUtils } from "@helpwave/hightide-native/global-contexts"
 import { createHightideTheme } from "@helpwave/hightide-native/theme"
 

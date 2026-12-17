@@ -4,10 +4,8 @@ import { QueryState } from "@/components/query-state"
 import { VirtualList } from "@/components/virtual-list"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { toAppLocale } from "@app-zum-doc/utils/api"
-import { useHomeSummary } from "@app-zum-doc/utils/hooks"
+import { useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
 import { ThemedText } from "@helpwave/hightide-native/components"
-import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useRouter } from "expo-router"
 import { View } from "react-native"
 
@@ -15,10 +13,8 @@ export default function MyDoctorsScreen() {
   const t = useAppTranslation()
   const { theme } = useAzdTheme()
   const router = useRouter()
-  const { locale: localizationLocale } = useLocalization()
-  const locale = toAppLocale(localizationLocale)
-  const homeQuery = useHomeSummary({ parameters: { locale } })
-  const doctors = homeQuery.data?.myDoctors ?? []
+  const savedDoctors = useSavedDirectoryOffices()
+  const doctors = savedDoctors.data ?? []
 
   return (
     <View
@@ -29,11 +25,11 @@ export default function MyDoctorsScreen() {
     >
       <AppBar title={t("myDoctors")} />
       <QueryState
-        isPending={homeQuery.isPending}
-        isError={homeQuery.isError}
-        error={homeQuery.error}
+        isPending={savedDoctors.isPending}
+        isError={savedDoctors.isError}
+        error={savedDoctors.error}
         onRetry={() => {
-          void homeQuery.refetch()
+          void savedDoctors.refetch()
         }}
         loadingLabel={t("loadingMyDoctors")}
         style={{ flex: 1 }}

@@ -3,8 +3,8 @@ import { ConfirmationModal } from "@/components/confirmation-modal"
 import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { patientProfileFullName, toAppLocale } from "@app-zum-doc/utils/api"
-import { useCancelReferral, usePatientProfileById, useReferral } from "@app-zum-doc/utils/hooks"
+import { patientProfileFullName, toAppLocale } from "@app-zum-doc/core/api"
+import { useCancelReferral, usePatientProfileById, useReferral } from "@/hooks/useLocalRecords"
 import { OKLCHUtils } from "@helpwave/hightide-design/utils"
 import {
   Button,

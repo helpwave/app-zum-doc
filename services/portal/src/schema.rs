@@ -4,6 +4,7 @@ diesel::table! {
         default_office_id -> Text,
         has_doctors_office -> Bool,
         public_key -> Nullable<Jsonb>,
+        directory_practice_id -> Nullable<Text>,
     }
 }
 
@@ -56,6 +57,16 @@ diesel::table! {
         id -> Text,
         position -> Int4,
         body -> Jsonb,
+    }
+}
+
+diesel::table! {
+    key_store_index (key_id) {
+        key_id -> Text,
+        public_key -> Bytea,
+        store_name -> Text,
+        current -> Bool,
+        created_at -> Timestamptz,
     }
 }
 

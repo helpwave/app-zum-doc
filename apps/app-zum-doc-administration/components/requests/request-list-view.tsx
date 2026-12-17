@@ -5,8 +5,8 @@ import {
   type PatientRequestStatus,
   type PatientRequestType,
   toAppLocale
-} from '@app-zum-doc/utils/api'
-import { usePracticeRequests } from '@app-zum-doc/utils/hooks'
+} from '@app-zum-doc/core/api'
+import { usePracticeRequests } from '@/hooks'
 import { Page, QueryState } from '@/components/layout/Page'
 import { RequestDetailDialog } from '@/components/requests/request-detail-dialog'
 import { RequestListRow } from '@/components/request-list-row'

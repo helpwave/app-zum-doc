@@ -6,12 +6,9 @@ import { QueryState } from "@/components/query-state"
 import { VirtualList } from "@/components/virtual-list"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { toAppLocale } from "@app-zum-doc/utils/api"
-import {
-  useCities,
-  useDoctorSearch,
-  useSpecializations,
-} from "@app-zum-doc/utils/hooks"
+import { searchDirectoryOffices } from "@/lib/directory"
+import { specializations, toAppLocale } from "@app-zum-doc/core/api"
+import { useQuery } from "@tanstack/react-query"
 import { SearchBar, ThemedText } from "@helpwave/hightide-native/components"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useDebouncer } from "@helpwave/hightide-utils/hooks"
@@ -44,37 +41,23 @@ export default function DoctorSearchScreen() {
   const [debouncedSpecializationSearch, setDebouncedSpecializationSearch] =
     useState("")
 
-  const doctorsQuery = useDoctorSearch({
-    parameters: {
+  const doctorsQuery = useQuery({
+    queryKey: ["directory", "search", debouncedQuery, specialization?.id, city?.label],
+    queryFn: () => searchDirectoryOffices({
       query: debouncedQuery,
-      cityId: city?.id,
       specializationId: specialization?.id,
-      locale,
-    }
-  })
-  const citiesQuery = useCities({
-    parameters: {
-      search: debouncedCitySearch,
-      locale,
-    },
-    enabled: openSheet === "city",
-  })
-  const specializationsQuery = useSpecializations({
-    parameters: {
-      search: debouncedSpecializationSearch,
-      locale,
-    },
-    enabled: openSheet === "specialization",
+      city: city?.label,
+    }),
   })
 
   const doctors = doctorsQuery.data ?? []
-  const cityItems = useMemo(
-    () => citiesQuery.data ?? [],
-    [citiesQuery.data],
-  )
+  const cityItems = useMemo(() => {
+    const label = debouncedCitySearch.trim()
+    return label.length === 0 ? [] : [{ id: label, label }]
+  }, [debouncedCitySearch])
   const specializationItems = useMemo(
-    () => specializationsQuery.data ?? [],
-    [specializationsQuery.data],
+    () => specializations(locale, debouncedSpecializationSearch),
+    [debouncedSpecializationSearch, locale],
   )
 
   return (
@@ -205,7 +188,7 @@ export default function DoctorSearchScreen() {
           })
         }}
         items={cityItems}
-        isPending={citiesQuery.isPending}
+        isPending={false}
         selectedId={city?.id}
         leadingIcon={MapPin}
         onSelect={(id) => {
@@ -234,7 +217,7 @@ export default function DoctorSearchScreen() {
           })
         }}
         items={specializationItems}
-        isPending={specializationsQuery.isPending}
+        isPending={false}
         selectedId={specialization?.id}
         leadingIcon={BriefcaseMedical}
         onSelect={(id) => {

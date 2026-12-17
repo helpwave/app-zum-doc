@@ -14,7 +14,7 @@
     "**/*.d.ts",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "../../packages/app-zum-doc-utils/src/**/*.d.ts"
+    "../../packages/core/src/**/*.d.ts"
   ],
   "exclude": ["node_modules"]
 }

@@ -1,4 +1,4 @@
-import type { RequestBase } from "@app-zum-doc/utils/api"
+import type { RequestBase } from "@app-zum-doc/core/api"
 import type { Href } from "expo-router"
 
 export function hrefForRequest(request: Pick<RequestBase, "id" | "kind">): Href {

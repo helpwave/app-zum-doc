@@ -1,6 +1,6 @@
 import { Button, Expandable, IconButton, Input, Textarea } from '@helpwave/hightide'
 import { Plus, Trash2 } from 'lucide-react'
-import type { DoctorService } from '@app-zum-doc/utils/api'
+import type { DoctorService } from '@app-zum-doc/core/api'
 import { SettingsField } from '@/components/practice/settings-field'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 

@@ -6,13 +6,13 @@ on:
       - main
     paths:
       - "apps/mobile/**"
-      - "packages/app-zum-doc-utils/**"
+      - "packages/core/**"
       - ".github/workflows/app-zum-doc-mobile-lint.yaml"
   pull_request:
     branches:
       - "**"
     paths:
-      - "packages/app-zum-doc-utils/**"
+      - "packages/core/**"
       - ".github/workflows/app-zum-doc-mobile-lint.yaml"
 
 jobs:
@@ -31,6 +31,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @app-zum-doc/utils run init
+      - run: pnpm --filter @app-zum-doc/core run init
       - run: pnpm --filter @app-zum-doc/mobile run init
       - run: pnpm --filter @app-zum-doc/mobile lint

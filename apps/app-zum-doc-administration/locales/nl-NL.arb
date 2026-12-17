@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Sleutel downloaden",
   "logout": "Uitloggen",
   "logoutConfirmTitle": "Uitloggen?",
-  "logoutConfirmDescription": "Bij het uitloggen wordt de versleutelingssleutel van dit apparaat verwijderd. U moet de sleutel opnieuw uploaden wanneer u zich de volgende keer aanmeldt.",
+  "logoutConfirmDescription": "Uitloggen beëindigt deze sessie op dit apparaat.",
   "officeInformationIncompleteTitle": "Uw praktijkprofiel is onvolledig",
   "officeInformationIncompleteDescription": "Voeg een praktijknaam, adres, ten minste één specialisme en openingstijden toe.",
   "completeOfficeInformation": "Praktijkprofiel aanvullen",

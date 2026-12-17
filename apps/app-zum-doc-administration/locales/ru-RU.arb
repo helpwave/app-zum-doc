@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Скачать ключ",
   "logout": "Выйти",
   "logoutConfirmTitle": "Выйти?",
-  "logoutConfirmDescription": "При выходе ключ шифрования будет удалён с этого устройства. При следующем входе вам потребуется загрузить ключ снова.",
+  "logoutConfirmDescription": "При выходе эта сессия на этом устройстве завершается.",
   "officeInformationIncompleteTitle": "Профиль вашей практики не заполнен",
   "officeInformationIncompleteDescription": "Укажите название практики, адрес, как минимум одну специальность и часы работы.",
   "completeOfficeInformation": "Заполнить профиль практики",

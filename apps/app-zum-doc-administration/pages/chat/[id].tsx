@@ -16,14 +16,14 @@ import {
   showsReadReceipt,
   toAppLocale,
   type Message
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import {
   useMarkPracticeConversationRead,
   usePracticeConversation,
   usePracticeConversations,
   usePracticeMessages,
   useSendPracticeMessage
-} from '@app-zum-doc/utils/hooks'
+} from '@/hooks'
 import { ChatContainer } from '@/components/chat/chat-container'
 import { RequestChatMessages } from '@/components/chat/request-chat-messages'
 import { Page, QueryState } from '@/components/layout/Page'

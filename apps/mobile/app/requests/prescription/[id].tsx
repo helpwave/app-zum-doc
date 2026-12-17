@@ -4,8 +4,8 @@ import { PrescriptionMedicationCard } from "@/components/prescription-medication
 import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { patientProfileFullName, toAppLocale } from "@app-zum-doc/utils/api"
-import { useCancelPrescription, usePatientProfileById, usePrescription } from "@app-zum-doc/utils/hooks"
+import { patientProfileFullName, toAppLocale } from "@app-zum-doc/core/api"
+import { useCancelPrescription, usePatientProfileById, usePrescription } from "@/hooks/useLocalRecords"
 import { OKLCHUtils } from "@helpwave/hightide-design/utils"
 import {
   Button,

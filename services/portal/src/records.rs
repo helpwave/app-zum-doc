@@ -1,11 +1,12 @@
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use diesel::pg::PgConnection;
 use diesel::prelude::*;
 use diesel::r2d2::{ConnectionManager, Pool, PooledConnection};
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 use crate::schema::{
-    conversation_messages, conversations, insurers, offices, patients, portal_settings, practice_requests,
+    conversation_messages, conversations, insurers, key_store_index, offices, patients, portal_settings, practice_requests,
     roster_entries, specializations,
 };
 use serde_json::{json, Map, Value};
@@ -29,6 +30,7 @@ struct SettingsRow {
     default_office_id: String,
     has_doctors_office: bool,
     public_key: Option<Value>,
+    directory_practice_id: Option<String>,
 }
 
 #[derive(Queryable, Selectable, Insertable)]
@@ -137,6 +139,84 @@ impl PortalRecords {
     pub fn save(&self, document: &Value) -> Result<(), String> {
         let mut connection = self.pool.get().map_err(db_err)?;
         save_document(&mut connection, document)
+    }
+
+    pub fn inbox_keys(&self) -> Result<Vec<StoredInboxKey>, String> {
+        let mut connection = self.pool.get().map_err(db_err)?;
+        let rows = key_store_index::table
+            .select(KeyIndexRow::as_select())
+            .load::<KeyIndexRow>(&mut connection)
+            .map_err(db_err)?;
+        Ok(rows.into_iter().map(StoredInboxKey::from).collect())
+    }
+
+    pub fn insert_inbox_key(&self, key: &StoredInboxKey) -> Result<(), String> {
+        let mut connection = self.pool.get().map_err(db_err)?;
+        connection
+            .transaction::<(), diesel::result::Error, _>(|connection| {
+                if key.current {
+                    diesel::update(key_store_index::table.filter(key_store_index::current.eq(true)))
+                        .set(key_store_index::current.eq(false))
+                        .execute(connection)?;
+                }
+                diesel::insert_into(key_store_index::table)
+                    .values(&NewKeyIndex::from(key))
+                    .execute(connection)?;
+                Ok(())
+            })
+            .map_err(db_err)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct StoredInboxKey {
+    pub key_id: String,
+    pub public_key: Vec<u8>,
+    pub store_name: String,
+    pub current: bool,
+}
+
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = key_store_index, check_for_backend(diesel::pg::Pg))]
+struct KeyIndexRow {
+    key_id: String,
+    public_key: Vec<u8>,
+    store_name: String,
+    current: bool,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = key_store_index)]
+struct NewKeyIndex {
+    key_id: String,
+    public_key: Vec<u8>,
+    store_name: String,
+    current: bool,
+    created_at: DateTime<Utc>,
+}
+
+impl From<KeyIndexRow> for StoredInboxKey {
+    fn from(row: KeyIndexRow) -> Self {
+        let _ = row.created_at;
+        Self {
+            key_id: row.key_id,
+            public_key: row.public_key,
+            store_name: row.store_name,
+            current: row.current,
+        }
+    }
+}
+
+impl From<&StoredInboxKey> for NewKeyIndex {
+    fn from(key: &StoredInboxKey) -> Self {
+        Self {
+            key_id: key.key_id.clone(),
+            public_key: key.public_key.clone(),
+            store_name: key.store_name.clone(),
+            current: key.current,
+            created_at: Utc::now(),
+        }
     }
 }
 
@@ -317,6 +397,7 @@ fn document_from(snapshot: Snapshot) -> Value {
         "specializations": object_from(snapshot.specializations.into_iter().map(|row| (row.locale, row.body))),
         "todayRoster": snapshot.roster.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "insurers": object_from(snapshot.insurers.into_iter().map(|row| (row.id, row.body))),
+        "directoryPracticeId": snapshot.settings.directory_practice_id,
         "onboarding": {
             "hasDoctorsOffice": snapshot.settings.has_doctors_office,
             "publicKey": snapshot.settings.public_key.unwrap_or(Value::Null),
@@ -340,6 +421,7 @@ fn snapshot_from(document: &Value) -> Result<Snapshot, String> {
             default_office_id,
             has_doctors_office: onboarding["hasDoctorsOffice"].as_bool().unwrap_or(false),
             public_key,
+            directory_practice_id: document["directoryPracticeId"].as_str().map(str::to_string),
         },
         patients: indexed(document["patients"].as_array(), "patient", |position, id, body| PatientRow {
             id,

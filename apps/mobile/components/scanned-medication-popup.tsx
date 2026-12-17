@@ -4,8 +4,8 @@ import { setScannedMedication, useScannedMedication } from "@/state/scanned-medi
 import {
   MedicationSizeUtils,
   type MedicationSize,
-} from "@app-zum-doc/utils/api"
-import { useAddPatientMedication } from "@app-zum-doc/utils/hooks"
+} from "@app-zum-doc/core/api"
+import { useAddPatientMedication } from "@/hooks/useLocalRecords"
 import {
   Button,
   ListActionItem,

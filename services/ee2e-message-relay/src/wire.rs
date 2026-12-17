@@ -1,4 +1,3 @@
-use std::io::Cursor;
 #[cfg(feature = "net")]
 use std::io::{self};
 #[cfg(not(target_arch = "wasm32"))]
@@ -130,27 +129,23 @@ pub fn encode_note(text: &str) -> Result<Vec<u8>, String> {
             text: text.to_string(),
         },
     };
-    let mut buf = Vec::new();
-    ciborium::into_writer(&envelope, &mut buf).map_err(|err| err.to_string())?;
-    Ok(buf)
+    to_json(&envelope)
 }
 
 pub fn decode_note(bytes: &[u8]) -> Result<String, String> {
-    let envelope: NoteEnvelope = ciborium::from_reader(bytes).map_err(|err| err.to_string())?;
+    let envelope: NoteEnvelope = from_json(bytes)?;
     if envelope.v != 1 || envelope.body.t != "note" {
         return Err("unsupported note".to_string());
     }
     Ok(envelope.body.text)
 }
 
-pub fn to_cbor<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
-    let mut buf = Vec::new();
-    ciborium::into_writer(value, &mut buf).map_err(|err| err.to_string())?;
-    Ok(buf)
+pub fn to_json<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(value).map_err(|err| err.to_string())
 }
 
-pub fn from_cbor<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, String> {
-    ciborium::from_reader(bytes).map_err(|err| err.to_string())
+pub fn from_json<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, String> {
+    serde_json::from_slice(bytes).map_err(|err| err.to_string())
 }
 
 #[cfg(feature = "net")]
@@ -158,7 +153,7 @@ pub async fn write_frame<W>(write: &mut W, frame: &Frame) -> io::Result<()>
 where
     W: AsyncWrite + Unpin,
 {
-    let body = to_cbor(frame).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    let body = to_json(frame).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
     if body.len() > MAX_FRAME {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -190,17 +185,15 @@ where
     }
     let mut body = vec![0u8; len];
     read.read_exact(&mut body).await?;
-    from_cbor(&body).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
+    from_json(&body).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
 }
 
 pub fn frame_from_slice(bytes: &[u8]) -> Result<Frame, String> {
-    from_cbor(bytes)
+    from_json(bytes)
 }
 
 pub fn frame_to_vec(frame: &Frame) -> Result<Vec<u8>, String> {
-    let mut buf = Vec::new();
-    ciborium::into_writer(frame, Cursor::new(&mut buf)).map_err(|err| err.to_string())?;
-    Ok(buf)
+    to_json(frame)
 }
 
 #[cfg(test)]

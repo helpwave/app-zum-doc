@@ -1,5 +1,5 @@
 import { Chip } from '@helpwave/hightide'
-import type { PatientRequestStatus, PatientRequestType } from '@app-zum-doc/utils/api'
+import type { PatientRequestStatus, PatientRequestType } from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 import { requestStatusLabel, requestTypeLabel } from '@/lib/labels'
 

@@ -1,0 +1,1 @@
+ALTER TABLE practices ADD COLUMN inbox_key_id TEXT NOT NULL DEFAULT '';

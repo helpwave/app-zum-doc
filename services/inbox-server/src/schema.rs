@@ -9,8 +9,7 @@ diesel::table! {
     inbox_messages (inbox, id) {
         inbox -> Text,
         id -> Int8,
-        message_cipher -> Bytea,
+        message -> Jsonb,
         server_receive_date -> Timestamptz,
-        read_date -> Nullable<Timestamptz>,
     }
 }

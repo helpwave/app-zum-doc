@@ -9,7 +9,7 @@ import {
   formatDateDivider,
   toAppLocale,
   type Message,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 
 type ChatMessageItemProps = {

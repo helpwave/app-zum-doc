@@ -1,5 +1,5 @@
 import { useAppTranslation } from "@/hooks/useAppTranslation"
-import type { MedicationSize } from "@app-zum-doc/utils/api"
+import type { MedicationSize } from "@app-zum-doc/core/api"
 import {
   Card,
   ListItem,

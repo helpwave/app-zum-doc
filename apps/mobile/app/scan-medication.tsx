@@ -6,12 +6,11 @@ import {
   setScannedMedicationNotFound,
 } from "@/state/scanned-medication"
 import {
-  MedicalProductSearchUnavailableError,
   pznFromBarcode,
   type MedicationBarcodeFormat,
   type MedicationCatalogItem,
-} from "@app-zum-doc/utils/api"
-import { getApiClient } from "@app-zum-doc/utils/hooks"
+} from "@app-zum-doc/core/api"
+import { isMedicationSearchUnavailable, searchMedicationCatalogByPzn } from "@/lib/medication-search"
 import { Button, ThemedText } from "@helpwave/hightide-native/components"
 import {
   CameraView,
@@ -82,7 +81,7 @@ export default function ScanMedicationScreen() {
     scanLock.current = true
     setBusy(true)
     setMessage(null)
-    void getApiClient().searchMedicationByPzn(pzn).then((result) => {
+    void searchMedicationCatalogByPzn(pzn).then((result) => {
       if (!result.hasResult || result.results == null) {
         setScannedMedicationNotFound()
         returnToPreviousScreen()
@@ -93,7 +92,7 @@ export default function ScanMedicationScreen() {
       scanLock.current = false
       setBusy(false)
       setMessage(
-        error instanceof MedicalProductSearchUnavailableError
+        isMedicationSearchUnavailable(error)
           ? t("medicationSearchUnavailable")
           : t("errorTitle"),
       )

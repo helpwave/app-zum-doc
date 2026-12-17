@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Télécharger la clé",
   "logout": "Se déconnecter",
   "logoutConfirmTitle": "Se déconnecter ?",
-  "logoutConfirmDescription": "La déconnexion supprime la clé de chiffrement de cet appareil. Vous devrez importer à nouveau la clé lors de votre prochaine connexion.",
+  "logoutConfirmDescription": "La déconnexion met fin à cette session sur cet appareil.",
   "officeInformationIncompleteTitle": "Le profil de votre cabinet est incomplet",
   "officeInformationIncompleteDescription": "Veuillez ajouter le nom du cabinet, l’adresse, au moins une spécialité et les horaires d’ouverture.",
   "completeOfficeInformation": "Compléter le profil du cabinet",

@@ -10,16 +10,17 @@ import {
   filterInsuranceCompaniesByType,
   findInsuranceCompany,
   startOfDay,
+  parseIsoDate,
   toIsoDate,
   type InsuranceType,
   type PatientProfile,
-} from "@app-zum-doc/utils/api"
-import { usePatientProfile } from "@app-zum-doc/utils/hooks"
+} from "@app-zum-doc/core/api"
+import { usePatientProfile, useSavePatientProfile } from "@/hooks/useLocalRecords"
 import {
   Input,
   Select,
 } from "@helpwave/hightide-native/components"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   KeyboardAvoidingView,
   Platform,
@@ -74,6 +75,24 @@ function PersonalInformationForm({ profile }: PersonalInformationFormProps) {
   const { theme } = useAzdTheme()
   const today = startOfDay(new Date())
   const [form, setForm] = useState(() => formFromProfile(profile))
+  const { mutate } = useSavePatientProfile()
+  const profileRef = useRef(profile)
+  profileRef.current = profile
+  useEffect(() => {
+    const current = profileRef.current
+    mutate({
+      ...current,
+      firstName: form.firstName,
+      lastName: form.lastName,
+      dateOfBirth: parseIsoDate(form.dateOfBirth),
+      email: form.email,
+      phone: form.phone,
+      insurance: {
+        insuranceProviderId: form.insuranceProviderId ?? "",
+        insuranceNumber: form.insuranceNumber,
+      },
+    })
+  }, [form, mutate])
   const insuranceOptions = filterInsuranceCompaniesByType(form.insuranceType).map((company) => ({
     id: company.id,
     label: company.name,

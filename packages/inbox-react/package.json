@@ -1,0 +1,30 @@
+{
+  "name": "@app-zum-doc/inbox-react",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web Crypto inbox hooks",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf node_modules",
+    "build": "node -e \"process.exit(0)\"",
+    "lint": "tsc --noEmit",
+    "test": "node --experimental-strip-types src/hpke.test.ts"
+  },
+  "dependencies": {
+    "@app-zum-doc/inbox-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~5.9.2"
+  }
+}

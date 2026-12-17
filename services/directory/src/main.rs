@@ -3,17 +3,19 @@ use std::env;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 
 mod app_env;
-use directory::{Directory, DirectoryError, PageRequest, Practice};
+use directory::{Directory, DirectoryError, PageRequest};
 use serde::Deserialize;
+use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 #[derive(Deserialize)]
 struct SearchQuery {
-    q: String,
+    q: Option<String>,
+    specialization: Option<String>,
     page: Option<i64>,
     #[serde(rename = "pageSize", alias = "page_size")]
     page_size: Option<i64>,
@@ -35,8 +37,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let directory = Directory::connect(&database_url)?;
     let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
-        .route("/v1/practices", post(register))
-        .route("/v1/practices/{id}", get(read_practice))
+        .route("/v1/practices", post(create_practice))
+        .route("/v1/practices/{id}/rollover", put(rollover_practice))
+        .route("/v1/practices/{id}", get(read_practice).put(update_practice))
         .route("/v1/search", get(search))
         .with_state(directory);
     if app_env.allows_cors() {
@@ -48,17 +51,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn register(
+async fn create_practice(
     State(directory): State<Directory>,
-    Json(practice): Json<Practice>,
-) -> Result<Json<Practice>, (StatusCode, Json<Problem>)> {
-    blocking(move || directory.register(practice)).await.map(Json)
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, Json<Problem>)> {
+    let id = blocking(move || directory.create(body)).await?;
+    Ok(Json(json!({ "id": id })))
+}
+
+async fn update_practice(
+    State(directory): State<Directory>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, Json<Problem>)> {
+    blocking(move || directory.update(&id, body)).await.map(Json)
+}
+
+async fn rollover_practice(
+    State(directory): State<Directory>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, Json<Problem>)> {
+    blocking(move || directory.rollover(&id, body)).await.map(Json)
 }
 
 async fn read_practice(
     State(directory): State<Directory>,
     Path(id): Path<String>,
-) -> Result<Json<Practice>, (StatusCode, Json<Problem>)> {
+) -> Result<Json<Value>, (StatusCode, Json<Problem>)> {
     match blocking(move || directory.read(&id)).await? {
         Some(practice) => Ok(Json(practice)),
         None => Err((
@@ -75,7 +95,10 @@ async fn search(
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<directory::SearchPage>, (StatusCode, Json<Problem>)> {
     let page = PageRequest::parse(query.page, query.page_size).map_err(bad_request)?;
-    blocking(move || directory.search(&query.q, page)).await.map(Json)
+    let name = query.q.unwrap_or_default();
+    blocking(move || directory.search(&name, query.specialization.as_deref(), page))
+        .await
+        .map(Json)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -89,7 +112,14 @@ async fn blocking<T: Send + 'static>(
 
 fn map_error(error: DirectoryError) -> (StatusCode, Json<Problem>) {
     match error {
-        DirectoryError::Invalid(message) => bad_request(message),
+        DirectoryError::Invalid(message) => {
+            let status = if message == "practice was not found" {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            (status, Json(Problem { error: message }))
+        }
         DirectoryError::Unavailable(message) => unavailable(message),
     }
 }

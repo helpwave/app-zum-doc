@@ -6,7 +6,7 @@ on:
       - "**"
     paths:
       - "apps/mobile/**"
-      - "packages/app-zum-doc-utils/**"
+      - "packages/core/**"
       - "scripts/mobile-sync.sh"
       - "apps/mobile/build-metadata.json"
       - ".github/workflows/app-zum-doc-mobile-android-build.yaml"
@@ -91,7 +91,7 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.app_version }}
           ANDROID_VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          pnpm --filter @app-zum-doc/utils run init
+          pnpm --filter @app-zum-doc/core run init
           pnpm --filter @app-zum-doc/mobile run prebuild:android
 
       - name: Configure release keystore

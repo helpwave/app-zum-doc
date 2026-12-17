@@ -1,8 +1,7 @@
 diesel::table! {
-    practices (practice) {
-        practice -> Text,
+    practices (id) {
+        id -> Text,
         name -> Text,
-        address -> Text,
-        inbox_pk -> Text,
+        profile -> Jsonb,
     }
 }

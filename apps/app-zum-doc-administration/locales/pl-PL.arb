@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Pobierz klucz",
   "logout": "Wyloguj się",
   "logoutConfirmTitle": "Wylogować się?",
-  "logoutConfirmDescription": "Wylogowanie usuwa klucz szyfrowania z tego urządzenia. Przy następnym logowaniu trzeba będzie ponownie przesłać klucz.",
+  "logoutConfirmDescription": "Wylogowanie kończy tę sesję na tym urządzeniu.",
   "officeInformationIncompleteTitle": "Profil gabinetu jest niekompletny",
   "officeInformationIncompleteDescription": "Dodaj nazwę gabinetu, adres, co najmniej jedną specjalizację oraz godziny otwarcia.",
   "completeOfficeInformation": "Uzupełnij profil gabinetu",

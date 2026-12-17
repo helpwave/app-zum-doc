@@ -2,7 +2,7 @@ import type {
   PatientRequestStatus,
   PatientRequestType,
   Weekday
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import type { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 
 type Translate = ReturnType<typeof useAdministrationTranslation>

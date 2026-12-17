@@ -1,8 +1,7 @@
 use std::env;
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use futures_util::StreamExt;
+use inbox_server::InboxEncryptedMessage;
 use serde::Deserialize;
 
 #[derive(Clone)]
@@ -14,14 +13,14 @@ pub struct InboxClient {
 #[derive(Debug)]
 pub struct SealedMessage {
     pub id: i64,
-    pub cipher: Vec<u8>,
+    pub message: InboxEncryptedMessage,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InboxMessageBody {
     id: i64,
-    message_cipher: String,
+    message: InboxEncryptedMessage,
 }
 
 #[derive(Deserialize)]
@@ -47,23 +46,6 @@ impl InboxClient {
         }
         let page: MessagePageBody = response.json().await.map_err(|err| err.to_string())?;
         page.messages.into_iter().map(sealed).collect()
-    }
-
-    pub async fn mark_read(&self, inbox: &str, id: i64) -> Result<(), String> {
-        let url = format!("{}/v1/inboxes/{inbox}/read", self.base);
-        let response = self
-            .http
-            .post(url)
-            .json(&serde_json::json!({ "id": id }))
-            .send()
-            .await
-            .map_err(|err| err.to_string())?;
-        let status = response.status();
-        if status.is_success() {
-            Ok(())
-        } else {
-            Err(format!("inbox returned {status}"))
-        }
     }
 
     pub async fn subscribe(&self, inbox: &str, from_id: i64) -> Result<InboxSubscription, String> {
@@ -114,6 +96,8 @@ fn take_event(buffer: &mut String) -> Result<Option<SealedMessage>, String> {
 }
 
 fn sealed(body: InboxMessageBody) -> Result<SealedMessage, String> {
-    let cipher = STANDARD.decode(body.message_cipher.trim()).map_err(|_| "message cipher must be base64".to_string())?;
-    Ok(SealedMessage { id: body.id, cipher })
+    Ok(SealedMessage {
+        id: body.id,
+        message: body.message,
+    })
 }

@@ -1,7 +1,7 @@
 import { BottomSheetOverlay } from "@/components/bottom-sheet-overlay"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { isMorningSlot } from "@app-zum-doc/utils/api"
+import { isMorningSlot } from "@app-zum-doc/core/api"
 import { IconButton, ThemedPressable, ThemedText } from "@helpwave/hightide-native/components"
 import { X } from "lucide-react-native"
 import { View } from "react-native"

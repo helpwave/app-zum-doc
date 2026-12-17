@@ -2,11 +2,17 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
 
+use rand::RngCore;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Mutex};
 
 use crate::store::{RelayStore, StoredGroup};
 use crate::wire::{read_frame, write_frame, Frame, Role};
+
+pub(crate) struct Runtime {
+    hub: Arc<Mutex<Hub>>,
+    store: Arc<RelayStore>,
+}
 
 struct Hub {
     portals: HashMap<Vec<u8>, mpsc::Sender<Frame>>,
@@ -20,30 +26,57 @@ struct GroupRoute {
     members: Vec<Vec<u8>>,
 }
 
-pub async fn serve(listener: TcpListener, store: RelayStore) -> io::Result<()> {
-    let groups = store.load_groups().map_err(|err| io::Error::other(err))?;
-    let mut hub = Hub {
-        portals: HashMap::new(),
-        devices: HashMap::new(),
-        groups: HashMap::new(),
-    };
-    for group in groups {
-        remember_group(&mut hub, group);
+pub async fn serve(listener: TcpListener, http: TcpListener, store: RelayStore) -> io::Result<()> {
+    let runtime = Runtime::open(store)?;
+    let http_runtime = runtime.clone();
+    tokio::spawn(async move {
+        if let Err(err) = crate::http::serve(http, http_runtime).await {
+            eprintln!("relay http: {err}");
+        }
+    });
+    runtime.serve_tcp(listener).await
+}
+
+impl Runtime {
+    fn open(store: RelayStore) -> io::Result<Self> {
+        let groups = store.load_groups().map_err(|err| io::Error::other(err))?;
+        let mut hub = Hub {
+            portals: HashMap::new(),
+            devices: HashMap::new(),
+            groups: HashMap::new(),
+        };
+        for group in groups {
+            remember_group(&mut hub, group);
+        }
+        Ok(Self {
+            hub: Arc::new(Mutex::new(hub)),
+            store: Arc::new(store),
+        })
     }
-    let hub = Arc::new(Mutex::new(hub));
-    let store = Arc::new(store);
-    loop {
-        let (socket, _) = listener.accept().await?;
-        socket.set_nodelay(true)?;
-        let hub = hub.clone();
-        let store = store.clone();
-        tokio::spawn(async move {
-            if let Err(err) = handle(socket, hub, store).await {
-                if err.kind() != io::ErrorKind::UnexpectedEof {
-                    eprintln!("relay connection: {err}");
+
+    async fn serve_tcp(self, listener: TcpListener) -> io::Result<()> {
+        loop {
+            let (socket, _) = listener.accept().await?;
+            socket.set_nodelay(true)?;
+            let hub = self.hub.clone();
+            let store = self.store.clone();
+            tokio::spawn(async move {
+                if let Err(err) = handle(socket, hub, store).await {
+                    if err.kind() != io::ErrorKind::UnexpectedEof {
+                        eprintln!("relay connection: {err}");
+                    }
                 }
-            }
-        });
+            });
+        }
+    }
+}
+
+impl Clone for Runtime {
+    fn clone(&self) -> Self {
+        Self {
+            hub: self.hub.clone(),
+            store: self.store.clone(),
+        }
     }
 }
 
@@ -159,7 +192,7 @@ async fn handle(socket: TcpStream, hub: Arc<Mutex<Hub>>, store: Arc<RelayStore>)
                     },
                 }
             }
-            Frame::Message { group, epoch, msg } => forward(&hub, &store, &id, &group, epoch, msg).await,
+            Frame::Message { group, epoch, msg } => forward(&hub, &store, &id, &group, epoch, msg, true).await,
             _ => Frame::Err {
                 code: "malformed".to_string(),
             },
@@ -171,7 +204,15 @@ async fn handle(socket: TcpStream, hub: Arc<Mutex<Hub>>, store: Arc<RelayStore>)
     Ok(())
 }
 
-async fn forward(hub: &Mutex<Hub>, store: &RelayStore, sender: &[u8], group_id: &[u8], epoch: u64, msg: Vec<u8>) -> Frame {
+async fn forward(
+    hub: &Mutex<Hub>,
+    store: &RelayStore,
+    sender: &[u8],
+    group_id: &[u8],
+    epoch: u64,
+    msg: Vec<u8>,
+    check_member: bool,
+) -> Frame {
     if msg.is_empty() || msg.len() > 262_144 {
         return Frame::Err {
             code: "malformed".to_string(),
@@ -191,7 +232,7 @@ async fn forward(hub: &Mutex<Hub>, store: &RelayStore, sender: &[u8], group_id: 
         }
         let is_owner = sender == group.owner.as_slice();
         let is_member = group.members.iter().any(|member| member.as_slice() == sender);
-        if !is_owner && !is_member {
+        if check_member && !is_owner && !is_member {
             return Frame::Err {
                 code: "not_member".to_string(),
             };
@@ -232,4 +273,254 @@ async fn forward(hub: &Mutex<Hub>, store: &RelayStore, sender: &[u8], group_id: 
             .await;
     }
     Frame::Ack
+}
+
+impl Runtime {
+    pub(crate) async fn create_group(&self, epoch: u64, owner: Vec<u8>) -> Result<Vec<u8>, &'static str> {
+        if owner.len() != 16 {
+            return Err("malformed");
+        }
+        let mut group = vec![0u8; 16];
+        rand::rngs::OsRng.fill_bytes(&mut group);
+        let saved = {
+            let store = self.store.clone();
+            let group_id = group.clone();
+            let owner = owner.clone();
+            tokio::task::spawn_blocking(move || store.save_group(&group_id, epoch, &owner, &[])).await
+        };
+        if !matches!(saved, Ok(Ok(()))) {
+            return Err("unavailable");
+        }
+        self.hub.lock().await.groups.insert(
+            group.clone(),
+            GroupRoute {
+                epoch,
+                owner,
+                members: Vec::new(),
+            },
+        );
+        Ok(group)
+    }
+
+    pub(crate) async fn add_member(&self, group: Vec<u8>, member: Vec<u8>, epoch: Option<u64>) -> Result<(), &'static str> {
+        if group.len() != 16 || member.len() != 16 {
+            return Err("malformed");
+        }
+        {
+            let hub = self.hub.lock().await;
+            if !hub.groups.contains_key(&group) {
+                return Err("not_found");
+            }
+        }
+        let saved = {
+            let store = self.store.clone();
+            let group_id = group.clone();
+            let member_id = member.clone();
+            tokio::task::spawn_blocking(move || store.add_member(&group_id, &member_id, epoch)).await
+        };
+        if !matches!(saved, Ok(Ok(()))) {
+            return Err("unavailable");
+        }
+        let mut hub = self.hub.lock().await;
+        let Some(route) = hub.groups.get_mut(&group) else {
+            return Err("not_found");
+        };
+        if let Some(epoch) = epoch {
+            route.epoch = epoch;
+        }
+        if !route.members.iter().any(|current| current == &member) {
+            route.members.push(member);
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn remove_member(&self, group: Vec<u8>, member: Vec<u8>) -> Result<(), &'static str> {
+        if group.len() != 16 || member.len() != 16 {
+            return Err("malformed");
+        }
+        {
+            let hub = self.hub.lock().await;
+            if !hub.groups.contains_key(&group) {
+                return Err("not_found");
+            }
+        }
+        let saved = {
+            let store = self.store.clone();
+            let group_id = group.clone();
+            let member_id = member.clone();
+            tokio::task::spawn_blocking(move || store.remove_member(&group_id, &member_id)).await
+        };
+        if !matches!(saved, Ok(Ok(()))) {
+            return Err("unavailable");
+        }
+        let mut hub = self.hub.lock().await;
+        let Some(route) = hub.groups.get_mut(&group) else {
+            return Err("not_found");
+        };
+        route.members.retain(|current| current != &member);
+        Ok(())
+    }
+
+    pub(crate) async fn submit_welcome(
+        &self,
+        device: Vec<u8>,
+        group: Vec<u8>,
+        epoch: u64,
+        welcome: Vec<u8>,
+    ) -> Result<(), &'static str> {
+        if device.len() != 16 || group.len() != 16 || welcome.is_empty() {
+            return Err("malformed");
+        }
+        let known = self.hub.lock().await.groups.contains_key(&group);
+        if !known {
+            return Err("not_found");
+        }
+        let saved = {
+            let store = self.store.clone();
+            let device = device.clone();
+            let group = group.clone();
+            let welcome = welcome.clone();
+            tokio::task::spawn_blocking(move || store.save_welcome(&device, &group, epoch, &welcome)).await
+        };
+        if !matches!(saved, Ok(Ok(()))) {
+            return Err("unavailable");
+        }
+        let target = self.hub.lock().await.devices.get(&device).cloned();
+        if let Some(target) = target {
+            let _ = target
+                .send(Frame::Grant {
+                    device,
+                    group,
+                    epoch,
+                    welcome,
+                })
+                .await;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn post_message(
+        &self,
+        sender: Vec<u8>,
+        group: Vec<u8>,
+        epoch: u64,
+        message: Vec<u8>,
+    ) -> Result<(), &'static str> {
+        if sender.len() != 16 {
+            return Err("malformed");
+        }
+        match forward(&self.hub, &self.store, &sender, &group, epoch, message, false).await {
+            Frame::Ack => Ok(()),
+            Frame::Err { code } => Err(code_static(&code)),
+            _ => Err("unavailable"),
+        }
+    }
+
+    pub(crate) async fn welcomes(&self, device: Vec<u8>) -> Result<Vec<crate::store::StoredWelcome>, &'static str> {
+        if device.len() != 16 {
+            return Err("malformed");
+        }
+        let store = self.store.clone();
+        let loaded = tokio::task::spawn_blocking(move || store.welcomes_for_device(&device)).await;
+        match loaded {
+            Ok(Ok(welcomes)) => Ok(welcomes),
+            _ => Err("unavailable"),
+        }
+    }
+
+    pub(crate) async fn delete_welcome(&self, device: Vec<u8>, group: Vec<u8>) -> Result<(), &'static str> {
+        if device.len() != 16 || group.len() != 16 {
+            return Err("malformed");
+        }
+        let store = self.store.clone();
+        let deleted = tokio::task::spawn_blocking(move || store.delete_welcome(&device, &group)).await;
+        if matches!(deleted, Ok(Ok(()))) {
+            Ok(())
+        } else {
+            Err("unavailable")
+        }
+    }
+
+    pub(crate) async fn messages(&self, device: Vec<u8>, after: i64) -> Result<Vec<crate::store::StoredMessage>, &'static str> {
+        if device.len() != 16 {
+            return Err("malformed");
+        }
+        let store = self.store.clone();
+        let loaded = tokio::task::spawn_blocking(move || store.messages_for_device(&device, after)).await;
+        match loaded {
+            Ok(Ok(messages)) => Ok(messages),
+            _ => Err("unavailable"),
+        }
+    }
+
+    pub(crate) async fn subscribe(&self, socket: TcpStream, device: Vec<u8>) -> io::Result<()> {
+        if device.len() != 16 {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "malformed"));
+        }
+        let (mut read, mut write) = socket.into_split();
+        let (write_tx, mut write_rx) = mpsc::channel::<Frame>(64);
+        tokio::spawn(async move {
+            while let Some(frame) = write_rx.recv().await {
+                if write_frame(&mut write, &frame).await.is_err() {
+                    break;
+                }
+            }
+        });
+        self.hub.lock().await.devices.insert(device.clone(), write_tx.clone());
+        let pending = {
+            let store = self.store.clone();
+            let device = device.clone();
+            tokio::task::spawn_blocking(move || store.welcomes_for_device(&device)).await
+        };
+        if let Ok(Ok(welcomes)) = pending {
+            for welcome in welcomes {
+                let sent = write_tx
+                    .send(Frame::Grant {
+                        device: welcome.device,
+                        group: welcome.group_id,
+                        epoch: welcome.epoch,
+                        welcome: welcome.welcome,
+                    })
+                    .await
+                    .is_ok();
+                if !sent {
+                    break;
+                }
+            }
+        }
+        let hub = self.hub.clone();
+        let store = self.store.clone();
+        let sender = device.clone();
+        let result = async {
+            loop {
+                let frame = read_frame(&mut read).await?;
+                let reply = match frame {
+                    Frame::Message { group, epoch, msg } => forward(&hub, &store, &sender, &group, epoch, msg, true).await,
+                    _ => Frame::Err {
+                        code: "malformed".to_string(),
+                    },
+                };
+                if write_tx.send(reply).await.is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        }
+        .await;
+        let mut hub = self.hub.lock().await;
+        if hub.devices.get(&device).is_some_and(|current| current.same_channel(&write_tx)) {
+            hub.devices.remove(&device);
+        }
+        result
+    }
+}
+
+fn code_static(code: &str) -> &'static str {
+    match code {
+        "malformed" => "malformed",
+        "not_found" => "not_found",
+        "stale_epoch" => "stale_epoch",
+        "not_member" => "not_member",
+        _ => "unavailable",
+    }
 }

@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Baixar chave",
   "logout": "Sair",
   "logoutConfirmTitle": "Sair?",
-  "logoutConfirmDescription": "Ao sair, a chave de criptografia é excluída deste dispositivo. Na próxima vez que você entrar, precisará enviar a chave novamente.",
+  "logoutConfirmDescription": "Ao sair, esta sessão neste dispositivo é encerrada.",
   "officeInformationIncompleteTitle": "O perfil do seu consultório está incompleto",
   "officeInformationIncompleteDescription": "Adicione o nome do consultório, o endereço, pelo menos uma especialidade e o horário de funcionamento.",
   "completeOfficeInformation": "Completar perfil do consultório",

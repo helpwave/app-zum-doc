@@ -3,7 +3,7 @@ import {
   temporaryNotificationKeys,
   type DoctorsOfficeTemporaryNotifications,
   type TemporaryNotificationKey
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import { SettingsField } from '@/components/practice/settings-field'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 

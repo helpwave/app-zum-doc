@@ -3,8 +3,8 @@ import { ConfirmationModal } from "@/components/confirmation-modal"
 import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { parseIsoDate, formatPatientDateOfBirth, patientProfileFullName, toAppLocale } from "@app-zum-doc/utils/api"
-import { useAppointment, useCancelAppointment, usePatientProfileById } from "@app-zum-doc/utils/hooks"
+import { parseIsoDate, formatPatientDateOfBirth, patientProfileFullName, toAppLocale } from "@app-zum-doc/core/api"
+import { useAppointment, useCancelAppointment, usePatientProfileById } from "@/hooks/useLocalRecords"
 import {
   Button,
   Card,

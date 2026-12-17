@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Button, ConfirmDialog } from '@helpwave/hightide'
 import { queryClient } from '@/lib/query-client'
-import { clearLocalUserData } from '@/lib/encryption-storage'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 
 export function LogoutSection() {
@@ -9,7 +8,7 @@ export function LogoutSection() {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
 
   const onLogout = () => {
-    clearLocalUserData()
+    window.localStorage.removeItem('app-zum-doc-practice-account')
     queryClient.clear()
     window.location.assign('/')
   }

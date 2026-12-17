@@ -131,9 +131,7 @@ fn ca_params(
 }
 
 fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, SessionError> {
-    let mut buf = Vec::new();
-    ciborium::into_writer(value, &mut buf).map_err(fail)?;
-    Ok(buf)
+    serde_json::to_vec(value).map_err(fail)
 }
 
 fn unix_now() -> Result<u64, SessionError> {

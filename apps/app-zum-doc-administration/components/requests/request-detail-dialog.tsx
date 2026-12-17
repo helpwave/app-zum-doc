@@ -14,12 +14,12 @@ import {
   type ChatCommunication,
   type PatientRequestStatus,
   type PracticePatient
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import {
   usePracticePatients,
   usePracticeRequest,
   useUpdatePatientRequestStatus
-} from '@app-zum-doc/utils/hooks'
+} from '@/hooks'
 import { QueryState } from '@/components/layout/Page'
 import { NavigationListTile } from '@/components/layout/navigation-list-tile'
 import { PatientDetailPanel } from '@/components/patients/patient-detail-panel'

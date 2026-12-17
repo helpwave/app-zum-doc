@@ -9,7 +9,7 @@ import {
   useAddPatientMedication,
   usePatientMedications,
   useRemovePatientMedication,
-} from "@app-zum-doc/utils/hooks"
+} from "@/hooks/useLocalRecords"
 import {
   Button,
   Card,

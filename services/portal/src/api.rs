@@ -12,7 +12,6 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use rand::RngCore;
 use serde::Deserialize;
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, TimeZone, Utc};
 use serde_json::{json, Map, Value};
@@ -27,6 +26,9 @@ struct AppState {
 struct Store {
     records: PortalRecords,
     raw: Value,
+    inbox_key_id: String,
+    inbox_public: [u8; 32],
+    key_store: std::path::PathBuf,
 }
 
 enum CallError {
@@ -38,19 +40,38 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let app_env = crate::app_env::AppEnv::load();
     crate::app_env::warn_if_development(app_env);
     let practice_id = crate::required_practice_id()?;
-    let inbox = crate::load_inbox_key(&crate::inbox_key_path()?)?;
-    let inbox_pk = hex_key(&inbox.public_key());
     let database_url = env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://portal:portal@127.0.0.1:5432/portal".to_string());
     let records = PortalRecords::connect(&database_url)?;
-    let raw = records.load()?;
-    register_with_directory(&raw, practice_id.clone(), inbox_pk);
+    let key_store = crate::inbox_key_store_path()?;
+    let inbox = crate::load_inbox_keys(&records, &key_store)?;
+    let identity = crate::load_or_create_mls_identity(&key_store)?;
+    let inbox_key_id = inbox.current_id().to_string();
+    let inbox_public = inbox.current_public();
+    let mut raw = records.load()?;
+    if let Some(id) = publish_directory(&mut raw, &inbox_key_id, &inbox_public).await {
+        raw["directoryPracticeId"] = json!(id);
+        let _ = records.save(&raw);
+    }
     let state = AppState {
-        store: Arc::new(Mutex::new(Store { records, raw })),
+        store: Arc::new(Mutex::new(Store {
+            records,
+            raw,
+            inbox_key_id,
+            inbox_public,
+            key_store,
+        })),
     };
     let watched = state.store.clone();
+    let relay_store = state.store.clone();
+    let relay_practice = practice_id.clone();
+    let relay_inbox = inbox.clone();
+    let relay_signer = identity.signer;
     tokio::spawn(async move {
         watch_inbox(watched, practice_id, inbox).await;
+    });
+    tokio::spawn(async move {
+        run_relay_queue(relay_store, relay_practice, relay_inbox, relay_signer).await;
     });
     let mut app = Router::new()
         .route("/health", get(health))
@@ -69,57 +90,55 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn register_with_directory(raw: &Value, practice: String, inbox_pk: String) {
-    let directory_url = env::var("DIRECTORY_URL").unwrap_or_else(|_| "http://127.0.0.1:7402".to_string());
-    let (profile_name, profile_address) = practice_profile(raw);
-    let name = env::var("PRACTICE_NAME").unwrap_or(profile_name);
-    let address = env::var("PRACTICE_ADDRESS").unwrap_or(profile_address);
-    tokio::spawn(async move {
-        let client = reqwest::Client::new();
-        let endpoint = format!("{}/v1/practices", directory_url.trim_end_matches('/'));
-        let body = json!({
-            "practice": practice,
-            "name": name,
-            "address": address,
-            "inboxPk": inbox_pk,
-        });
-        loop {
-            match client.post(&endpoint).json(&body).send().await {
-                Ok(response) if response.status().is_success() => {
-                    eprintln!("portal registered {practice} with the directory");
-                    return;
-                }
-                Ok(response) => {
-                    eprintln!("portal directory returned {}", response.status());
-                }
-                Err(err) => eprintln!("portal waiting for directory: {err}"),
+async fn publish_directory(raw: &mut Value, key_id: &str, public_key: &[u8; 32]) -> Option<String> {
+    if raw["directoryPracticeId"].as_str().is_some() {
+        return raw["directoryPracticeId"].as_str().map(str::to_string);
+    }
+    let Some(profile) = crate::directory::profile_from_office(raw, key_id, public_key) else {
+        eprintln!("portal profile is incomplete, directory upload skipped");
+        return None;
+    };
+    loop {
+        match crate::directory::create_practice(&profile).await {
+            Ok(id) => {
+                eprintln!("portal registered {id} with the directory");
+                return Some(id);
             }
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            Err(err) if err.contains("directory returned 4") => {
+                eprintln!("portal directory rejected the profile: {err}");
+                return None;
+            }
+            Err(err) => eprintln!("portal waiting for directory: {err}"),
         }
-    });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    }
 }
 
-fn practice_profile(raw: &Value) -> (String, String) {
-    let office = raw["offices"]["de-DE"]
-        .as_array()
-        .and_then(|offices| offices.first());
-    let Some(office) = office else {
-        return (
-            "Doctor's office".to_string(),
-            "Friedrichstrasse 100, Berlin".to_string(),
-        );
+async fn sync_directory_profile(store: Arc<Mutex<Store>>) {
+    let (existing_id, profile) = {
+        let Ok(locked) = store.lock() else {
+            return;
+        };
+        let profile = crate::directory::profile_from_office(&locked.raw, &locked.inbox_key_id, &locked.inbox_public);
+        (locked.raw["directoryPracticeId"].as_str().map(str::to_string), profile)
     };
-    let name = office["name"].as_str().unwrap_or("Doctor's office").to_string();
-    let address = &office["address"];
-    let street = address["street"].as_str().unwrap_or("");
-    let number = address["streetNumber"].as_u64().unwrap_or(0);
-    let postal = address["postalCode"].as_str().unwrap_or("");
-    let city = address["city"].as_str().unwrap_or("");
-    let formatted = format!("{street} {number}, {postal} {city}").trim().to_string();
-    if formatted.is_empty() {
-        (name, "Friedrichstrasse 100, Berlin".to_string())
-    } else {
-        (name, formatted)
+    let Some(profile) = profile else {
+        return;
+    };
+    if let Some(id) = existing_id {
+        if let Err(err) = crate::directory::update_practice(&id, &profile).await {
+            eprintln!("portal directory update: {err}");
+        }
+        return;
+    }
+    match crate::directory::create_practice(&profile).await {
+        Ok(id) => {
+            if let Ok(mut locked) = store.lock() {
+                locked.raw["directoryPracticeId"] = json!(id);
+                let _ = locked.records.save(&locked.raw);
+            }
+        }
+        Err(err) => eprintln!("portal directory create: {err}"),
     }
 }
 
@@ -146,21 +165,25 @@ struct ItemBody {
 async fn watch_inbox(
     store: Arc<Mutex<Store>>,
     practice_id: String,
-    inbox: inbox_server::InboxKey,
+    inbox: crate::InboxKeys,
 ) {
     let client = crate::InboxClient::from_env();
     let mut cursor = 0i64;
     loop {
-        match client.messages(&practice_id, cursor).await {
+        let mailbox = store
+            .lock()
+            .ok()
+            .and_then(|locked| locked.raw["directoryPracticeId"].as_str().map(str::to_string))
+            .unwrap_or_else(|| practice_id.clone());
+        match client.messages(&mailbox, cursor).await {
             Ok(messages) => {
                 for message in messages {
                     cursor = message.id.max(cursor);
                     if let Ok(mut locked) = store.lock() {
-                        if locked.ingest_pair(&inbox, &practice_id, &message.cipher) {
+                        if locked.ingest_pair(&inbox, &mailbox, &message.message) {
                             let _ = locked.records.save(&locked.raw);
                         }
                     }
-                    let _ = client.mark_read(&practice_id, message.id).await;
                 }
             }
             Err(error) => eprintln!("portal inbox: {error}"),
@@ -240,49 +263,148 @@ async fn post_group_item(
     }
 }
 
-fn publish_welcome(channel: &Value) {
-    let channel = channel.clone();
-    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        handle.spawn(async move {
-            deliver_welcome(channel).await;
-        });
+async fn run_relay_queue(
+    store: Arc<Mutex<Store>>,
+    practice_id: String,
+    inbox: crate::InboxKeys,
+    signer: openmls_basic_credential::SignatureKeyPair,
+) {
+    let mut session = match crate::PracticeSession::open(practice_id, inbox, signer) {
+        Ok(session) => session,
+        Err(err) => {
+            eprintln!("portal mls: {err}");
+            return;
+        }
+    };
+    let relay = crate::relay_http::RelayHttp::from_env();
+    let portal_id = session.portal_id();
+    loop {
+        if let Err(err) = deliver_group_jobs(&store, &mut session, &relay, portal_id).await {
+            eprintln!("portal group: {err}");
+        }
+        if let Err(err) = deliver_outgoing(&store, &mut session, &relay, portal_id).await {
+            eprintln!("portal outgoing: {err}");
+        }
+        if let Err(err) = collect_incoming(&store, &mut session, &relay, portal_id).await {
+            eprintln!("portal incoming: {err}");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
 }
 
-async fn deliver_welcome(channel: Value) {
-    let Some(device) = channel["device"].as_str() else {
-        return;
+async fn deliver_group_jobs(
+    store: &Arc<Mutex<Store>>,
+    session: &mut crate::PracticeSession,
+    relay: &crate::relay_http::RelayHttp,
+    portal_id: [u8; 16],
+) -> Result<(), String> {
+    let jobs = {
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked.raw["groupJobs"].as_array().cloned().unwrap_or_default()
     };
-    let Some(group) = channel["group"].as_str() else {
-        return;
-    };
-    let Some(welcome) = channel["welcome"].as_str() else {
-        return;
-    };
-    let Ok(device) = decode_hex(device) else {
-        return;
-    };
-    let Ok(group) = decode_hex(group) else {
-        return;
-    };
-    let Ok(welcome) = STANDARD.decode(welcome) else {
-        return;
-    };
-    let relay_addr = env::var("RELAY_ADDR").unwrap_or_else(|_| "127.0.0.1:7400".to_string());
-    let mut portal_id = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut portal_id);
-    let Ok((relay, _items, _welcomes)) = ee2e_message_relay::RelayClient::connect(
-        &relay_addr,
-        ee2e_message_relay::Role::Portal,
-        portal_id.to_vec(),
-    )
-    .await else {
-        return;
-    };
-    if relay.register_group(group.clone(), 0, vec![device.clone()]).await.is_err() {
-        return;
+    for mut job in jobs {
+        let request_id = job["requestId"].as_str().unwrap_or("").to_string();
+        if request_id.is_empty() {
+            continue;
+        }
+        if job["group"].as_str().unwrap_or("").is_empty() {
+            let device = decode_hex(job["device"].as_str().unwrap_or("")).map_err(|_| "device id is invalid".to_string())?;
+            let device: [u8; 16] = device.try_into().map_err(|_| "device id is invalid".to_string())?;
+            let key_package = STANDARD
+                .decode(job["keyPackage"].as_str().unwrap_or("").trim())
+                .map_err(|_| "key package is invalid".to_string())?;
+            let created = relay.create_group(0, &portal_id).await?;
+            let group_id: [u8; 16] = created.as_slice().try_into().map_err(|_| "group id is invalid".to_string())?;
+            let admitted = session.admit(device, &key_package, group_id).map_err(|err| err.to_string())?;
+            job["group"] = json!(hex_key(&admitted.group));
+            job["epoch"] = json!(admitted.epoch);
+            job["welcome"] = json!(STANDARD.encode(admitted.welcome));
+            let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+            locked.replace_group_job(&request_id, &job);
+            locked.records.save(&locked.raw).map_err(|err| err)?;
+        }
+        if job["delivered"].as_bool() != Some(true) {
+            let group = decode_hex(job["group"].as_str().unwrap_or("")).map_err(|_| "group id is invalid".to_string())?;
+            let device = decode_hex(job["device"].as_str().unwrap_or("")).map_err(|_| "device id is invalid".to_string())?;
+            let welcome = STANDARD
+                .decode(job["welcome"].as_str().unwrap_or("").trim())
+                .map_err(|_| "welcome is invalid".to_string())?;
+            let epoch = job["epoch"].as_u64().unwrap_or(0);
+            relay.add_member(&group, &device, epoch).await?;
+            relay.post_welcome(&group, &device, epoch, &welcome).await?;
+            job["delivered"] = json!(true);
+            let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+            locked.replace_group_job(&request_id, &job);
+            locked.records.save(&locked.raw)?;
+        }
+        let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked.finish_group_job(&request_id);
+        locked.records.save(&locked.raw)?;
     }
-    let _ = relay.grant(device, group, 0, welcome).await;
+    Ok(())
+}
+
+async fn deliver_outgoing(
+    store: &Arc<Mutex<Store>>,
+    session: &mut crate::PracticeSession,
+    relay: &crate::relay_http::RelayHttp,
+    portal_id: [u8; 16],
+) -> Result<(), String> {
+    let jobs = {
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked.raw["outgoingRelay"].as_array().cloned().unwrap_or_default()
+    };
+    for job in jobs {
+        let id = job["id"].as_str().unwrap_or("").to_string();
+        let body = job["body"].as_str().unwrap_or("").to_string();
+        let group = decode_hex(job["group"].as_str().unwrap_or("")).unwrap_or_default();
+        if id.is_empty() || group.len() != 16 {
+            continue;
+        }
+        let sealed = match session.seal_text(&group, &body) {
+            Ok(sealed) => sealed,
+            Err(err) => {
+                eprintln!("portal seal: {err}");
+                continue;
+            }
+        };
+        relay.post_message(&sealed.group, &portal_id, sealed.epoch, &sealed.message).await?;
+        let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked.remove_outgoing(&id);
+        locked.records.save(&locked.raw)?;
+    }
+    Ok(())
+}
+
+async fn collect_incoming(
+    store: &Arc<Mutex<Store>>,
+    session: &mut crate::PracticeSession,
+    relay: &crate::relay_http::RelayHttp,
+    portal_id: [u8; 16],
+) -> Result<(), String> {
+    let cursor = {
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked.raw["relayCursor"].as_i64().unwrap_or(0)
+    };
+    let items = relay.messages(&portal_id, cursor).await?;
+    if items.is_empty() {
+        return Ok(());
+    }
+    let mut next = cursor;
+    let mut accepted = Vec::new();
+    for item in items {
+        next = item.id;
+        if let Ok(text) = session.read_text(&item.group, &item.message) {
+            accepted.push((hex_key(&item.group), text));
+        }
+    }
+    let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+    for (group, text) in accepted {
+        locked.append_relay_text(&group, &text);
+    }
+    locked.raw["relayCursor"] = json!(next);
+    locked.records.save(&locked.raw)?;
+    Ok(())
 }
 
 fn decode_hex(value: &str) -> Result<Vec<u8>, ()> {
@@ -315,6 +437,8 @@ async fn call(State(state): State<AppState>, body: String) -> Response {
     };
     let method = method.to_string();
     let args = args.clone();
+    let sync_store = state.store.clone();
+    let sync_method = method.clone();
     let joined = tokio::task::spawn_blocking(move || {
         let mut store = state
             .store
@@ -323,6 +447,9 @@ async fn call(State(state): State<AppState>, body: String) -> Response {
         store.handle(&method, &args)
     })
     .await;
+    if matches!(joined, Ok(Ok(_))) && matches!(sync_method.as_str(), "updateDoctorsOffice" | "completePracticeOnboarding") {
+        tokio::spawn(sync_directory_profile(sync_store));
+    }
     match joined {
         Ok(Ok(data)) => json_response(StatusCode::OK, json!({ "data": data })),
         Ok(Err(CallError::Rejected(message))) => json_response(StatusCode::BAD_REQUEST, json!({ "error": message })),
@@ -372,14 +499,10 @@ impl Store {
             "fetchSpecializations" => self.specializations(object_arg(args, 0)?),
             "fetchPracticeOnboardingStatus" => Ok(json!({
                 "hasDoctorsOffice": self.raw["onboarding"]["hasDoctorsOffice"].as_bool().unwrap_or(false),
-                "hasPublicKey": !self.raw["onboarding"]["publicKey"].is_null(),
-            })),
-            "fetchPracticeEncryptionData" => Ok(json!({
-                "publicKey": self.raw["onboarding"]["publicKey"].clone(),
             })),
             "fetchPracticeMyData" => self.my_data(),
-            "uploadPracticePublicKey" => self.upload_public_key(string_arg(args, 0)?),
             "completePracticeOnboarding" => self.complete_onboarding(object_arg(args, 0)?),
+            "rolloverPracticeInboxKey" => self.rollover_inbox_key(),
             "fetchPracticeConversations" => Ok(Value::Array(self.conversations().clone())),
             "fetchPracticeConversation" => self.conversation(object_arg(args, 0)?),
             "fetchPracticeMessages" => self.messages(object_arg(args, 0)?),
@@ -540,12 +663,34 @@ impl Store {
             .unwrap_or_else(|| current["title"].as_str().unwrap_or(""))
             .to_string();
         let device = current["device"].as_str().unwrap_or("").to_string();
-        let opened = crate::channel::open_channel(&device);
-        self.store_channel(request_id, &opened);
-        self.ensure_conversation(&patient, &preview, &opened);
+        let key_package = current["keyPackage"].as_str().unwrap_or("").to_string();
+        if device.len() != 32 || key_package.is_empty() {
+            return Err("Das Schlüsselpaket fehlt.".to_string());
+        }
         self.attach_request_patient(request_id, &patient);
-        let _ = publish_welcome(&opened);
+        self.enqueue_group_job(request_id, &device, &key_package, &preview, &patient);
         Ok(())
+    }
+
+    fn enqueue_group_job(&mut self, request_id: &str, device: &str, key_package: &str, preview: &str, patient: &Value) {
+        if !self.raw.get("groupJobs").is_some_and(Value::is_array) {
+            self.raw["groupJobs"] = json!([]);
+        }
+        let jobs = self.raw["groupJobs"].as_array_mut().expect("group jobs");
+        if jobs.iter().any(|job| job["requestId"].as_str() == Some(request_id)) {
+            return;
+        }
+        jobs.push(json!({
+            "requestId": request_id,
+            "device": device,
+            "keyPackage": key_package,
+            "preview": preview,
+            "patient": patient,
+            "group": "",
+            "epoch": 0,
+            "welcome": "",
+            "delivered": false,
+        }));
     }
 
     fn create_patient_from_chat(&mut self, request: &Value) -> Result<Value, String> {
@@ -583,19 +728,6 @@ impl Store {
         let patients = self.raw["patients"].as_array_mut().expect("patients");
         patients.insert(0, patient.clone());
         Ok(patient)
-    }
-
-    fn store_channel(&mut self, request_id: &str, channel: &Value) {
-        for locale_key in ["de-DE", "en-US"] {
-            let Some(requests) = self.raw["requests"][locale_key].as_array_mut() else {
-                continue;
-            };
-            for request in requests {
-                if request["id"].as_str() == Some(request_id) {
-                    request["channel"] = channel.clone();
-                }
-            }
-        }
     }
 
     fn ensure_conversation(&mut self, patient: &Value, preview: &str, channel: &Value) {
@@ -833,15 +965,21 @@ impl Store {
         }))
     }
 
-    fn upload_public_key(&mut self, public_key: &str) -> Result<Value, String> {
-        let Some(normalized) = normalize_public_key(public_key) else {
-            return Err("Ungültiger öffentlicher Schlüssel.".to_string());
-        };
-        self.raw["onboarding"]["publicKey"] = json!(normalized);
-        Ok(json!({
-            "hasDoctorsOffice": self.raw["onboarding"]["hasDoctorsOffice"].as_bool().unwrap_or(false),
-            "hasPublicKey": true,
-        }))
+    fn rollover_inbox_key(&mut self) -> Result<Value, String> {
+        let (key_id, public_key) = crate::rotate_inbox_key(&self.records, &self.key_store)
+            .map_err(|err| err.to_string())?;
+        self.inbox_key_id = key_id.clone();
+        self.inbox_public = public_key;
+        if let Some(id) = self.raw["directoryPracticeId"].as_str().map(str::to_string) {
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    if let Err(err) = crate::directory::rollover_practice(&id, &key_id, &public_key).await {
+                        eprintln!("portal directory rollover: {err}");
+                    }
+                });
+            }
+        }
+        Ok(json!({ "keyId": self.inbox_key_id }))
     }
 
     fn complete_onboarding(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
@@ -1084,8 +1222,8 @@ impl Store {
             .ok_or_else(|| "Arztpraxis nicht gefunden.".to_string())
     }
 
-    fn ingest_pair(&mut self, inbox: &inbox_server::InboxKey, practice_id: &str, cipher: &[u8]) -> bool {
-        let Ok(opened) = inbox.open(practice_id, cipher) else {
+    fn ingest_pair(&mut self, inbox: &crate::InboxKeys, practice_id: &str, message: &inbox_server::InboxEncryptedMessage) -> bool {
+        let Ok(opened) = inbox.open(message) else {
             return false;
         };
         if opened.t != "pair" {
@@ -1131,6 +1269,7 @@ impl Store {
                 "lastName": "Anfrage",
                 "dateOfBirth": birth,
                 "device": device,
+                "keyPackage": STANDARD.encode(&opened.kp),
                 "practiceId": practice_id,
                 "doctorsOffice": office,
                 "patient": patient,
@@ -1141,31 +1280,88 @@ impl Store {
     }
 
     fn queue_outgoing(&mut self, conversation_id: &str, body: &str) {
-        let key = self
-            .conversations()
-            .iter()
-            .find(|conversation| conversation["id"].as_str() == Some(conversation_id))
-            .and_then(|conversation| conversation["channel"]["key"].as_str())
-            .and_then(|encoded| crate::channel::decode_key(encoded).ok());
-        let Some(key) = key else {
-            return;
-        };
-        let Ok(cipher) = crate::channel::seal_text(&key, body) else {
-            return;
-        };
-        let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
-        let Some(conversation) = conversations.iter_mut().find(|conversation| conversation["id"].as_str() == Some(conversation_id)) else {
-            return;
-        };
-        if !conversation["channel"]["outbox"].is_array() {
-            conversation["channel"]["outbox"] = json!([]);
+        if !self.raw.get("outgoingRelay").is_some_and(Value::is_array) {
+            self.raw["outgoingRelay"] = json!([]);
         }
-        let outbox = conversation["channel"]["outbox"].as_array_mut().expect("outbox");
+        let outbox = self.raw["outgoingRelay"].as_array_mut().expect("outgoing");
         let id = format!("{:020}-{:04}", unix_millis(), outbox.len());
         outbox.push(json!({
             "id": id,
-            "cipher": STANDARD.encode(cipher),
+            "group": conversation_id,
+            "body": body,
         }));
+    }
+
+    fn replace_group_job(&mut self, request_id: &str, job: &Value) {
+        let Some(jobs) = self.raw["groupJobs"].as_array_mut() else {
+            return;
+        };
+        for current in jobs {
+            if current["requestId"].as_str() == Some(request_id) {
+                *current = job.clone();
+            }
+        }
+    }
+
+    fn finish_group_job(&mut self, request_id: &str) {
+        let job = self
+            .raw["groupJobs"]
+            .as_array()
+            .and_then(|jobs| jobs.iter().find(|job| job["requestId"].as_str() == Some(request_id)))
+            .cloned();
+        let Some(job) = job else {
+            return;
+        };
+        if job["delivered"].as_bool() != Some(true) {
+            return;
+        }
+        let preview = job["preview"].as_str().unwrap_or("").to_string();
+        let channel = json!({
+            "device": job["device"].clone(),
+            "group": job["group"].clone(),
+            "epoch": job["epoch"].clone(),
+            "welcome": job["welcome"].clone(),
+        });
+        self.ensure_conversation(&job["patient"], &preview, &channel);
+        if let Some(jobs) = self.raw["groupJobs"].as_array_mut() {
+            jobs.retain(|job| job["requestId"].as_str() != Some(request_id));
+        }
+    }
+
+    fn remove_outgoing(&mut self, id: &str) {
+        if let Some(outbox) = self.raw["outgoingRelay"].as_array_mut() {
+            outbox.retain(|item| item["id"].as_str() != Some(id));
+        }
+    }
+
+    fn append_relay_text(&mut self, group: &str, body: &str) {
+        let Some(messages) = self.raw["messages"][group].as_array_mut() else {
+            return;
+        };
+        let id = format!("practice-msg-relay-{}", unix_millis());
+        let time = tagged_now();
+        messages.push(json!({
+            "id": id,
+            "type": "text",
+            "direction": "incoming",
+            "status": "received",
+            "body": body,
+            "time": time,
+        }));
+        let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
+        for conversation in conversations {
+            if conversation["id"].as_str() == Some(group) {
+                let unread = conversation["unreadCount"].as_u64().unwrap_or(0) + 1;
+                conversation["unreadCount"] = json!(unread);
+                conversation["lastMessage"] = json!({
+                    "id": id,
+                    "preview": body,
+                    "time": time,
+                    "direction": "incoming",
+                    "status": "received",
+                });
+            }
+        }
     }
 
     fn receive_patient_message(&mut self, group: &str, cipher: &[u8]) -> Result<(), String> {
@@ -1347,31 +1543,6 @@ fn string_arg(args: &[Value], index: usize) -> Result<&str, String> {
     args.get(index)
         .and_then(Value::as_str)
         .ok_or_else(|| "unknown method".to_string())
-}
-
-fn normalize_public_key(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some(start) = trimmed.find("-----BEGIN PUBLIC KEY-----") {
-        let rest = &trimmed[start + "-----BEGIN PUBLIC KEY-----".len()..];
-        let end = rest.find("-----END PUBLIC KEY-----")?;
-        let body: String = rest[..end].chars().filter(|character| !character.is_whitespace()).collect();
-        if body.is_empty() {
-            return None;
-        }
-        return Some(body);
-    }
-    let compact: String = trimmed.chars().filter(|character| !character.is_whitespace()).collect();
-    if compact.is_empty() || !compact.bytes().all(is_base64_byte) {
-        return None;
-    }
-    Some(compact)
-}
-
-fn is_base64_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/' || byte == b'='
 }
 
 fn tagged_now() -> Value {

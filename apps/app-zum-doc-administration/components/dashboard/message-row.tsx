@@ -1,4 +1,4 @@
-import type { AppLocale, PracticeDashboardMessage } from '@app-zum-doc/utils/api'
+import type { AppLocale, PracticeDashboardMessage } from '@app-zum-doc/core/api'
 import { DashboardListRow } from '@/components/dashboard/list-row'
 import { formatDashboardMessageTime } from '@/lib/datetime'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'

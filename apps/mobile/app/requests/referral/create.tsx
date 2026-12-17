@@ -3,15 +3,14 @@ import { LabeledField } from "@/components/labeled-field"
 import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { patientProfileFullName, toAppLocale } from "@app-zum-doc/utils/api"
+import { patientProfileFullName, toAppLocale } from "@app-zum-doc/core/api"
+import { useDirectoryOffice, useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
 import {
   useCreateReferral,
-  useDoctorsOffice,
-  useHomeSummary,
   usePatientProfiles,
   useReferral,
   useSpecializations,
-} from "@app-zum-doc/utils/hooks"
+} from "@/hooks/useLocalRecords"
 import {
   Button,
   Select,
@@ -88,7 +87,7 @@ export default function CreateReferralScreen() {
   const reorderFrom =
     typeof params.reorderFrom === "string" ? params.reorderFrom : null
 
-  const homeQuery = useHomeSummary({ parameters: {locale} })
+  const savedDoctors = useSavedDirectoryOffices()
   const profilesQuery = usePatientProfiles()
   const specializationsQuery = useSpecializations({ parameters: {search: "", locale} })
   const reorderQuery = useReferral({parameters: !reorderFrom ? undefined : {
@@ -121,14 +120,9 @@ export default function CreateReferralScreen() {
     setForm((current) => applyReferralSources(current, previousReferralSource, source))
   }
 
-  const officeQuery = useDoctorsOffice({
-    parameters: form.doctorId === null ? undefined : {
-      id: form.doctorId,
-      locale,
-    }
-  })
+  const officeQuery = useDirectoryOffice(form.doctorId)
   const doctorOptions = useMemo(() => {
-    const options = (homeQuery.data?.myDoctors ?? []).map((doctor) => ({
+    const options = (savedDoctors.data ?? []).map((doctor) => ({
       id: doctor.id,
       label: doctor.name,
     }))
@@ -142,7 +136,7 @@ export default function CreateReferralScreen() {
       ]
     }
     return options
-  }, [homeQuery.data?.myDoctors, officeQuery.data])
+  }, [savedDoctors.data, officeQuery.data])
   const profileOptions = useMemo(() => {
     return profiles.map((profile) => ({
       id: profile.id,
@@ -166,7 +160,7 @@ export default function CreateReferralScreen() {
     && form.reason.trim().length > 0
 
   const isPending =
-    homeQuery.isPending
+    savedDoctors.isPending
     || profilesQuery.isPending
     || specializationsQuery.isPending
     || (reorderFrom != null && reorderQuery.isPending && !form.didPrefillReorder)
@@ -186,19 +180,19 @@ export default function CreateReferralScreen() {
       <QueryState
         isPending={isPending}
         isError={
-          homeQuery.isError
+          savedDoctors.isError
           || profilesQuery.isError
           || specializationsQuery.isError
           || reorderQuery.isError
         }
         error={
-          homeQuery.error
+          savedDoctors.error
           ?? profilesQuery.error
           ?? specializationsQuery.error
           ?? reorderQuery.error
         }
         onRetry={() => {
-          void homeQuery.refetch()
+          void savedDoctors.refetch()
           void profilesQuery.refetch()
           void specializationsQuery.refetch()
           if (reorderFrom != null) {

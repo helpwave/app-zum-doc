@@ -14,12 +14,12 @@ import {
   type DoctorsOfficeTemporaryNotifications,
   type UpdateDoctorsOfficeInput,
   type Weekday
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import {
   useDoctorsOffice,
   useSpecializations,
   useUpdateDoctorsOffice
-} from '@app-zum-doc/utils/hooks'
+} from '@/hooks'
 import { OnlineServicesEditor } from '@/components/practice/online-services-editor'
 import { OpeningHoursEditor } from '@/components/practice/opening-hours-editor'
 import { PracticeExpandableSection } from '@/components/practice/practice-expandable-section'

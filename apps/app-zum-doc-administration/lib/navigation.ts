@@ -3,7 +3,7 @@ import {
   PatientRequestStatusUtils,
   type PatientRequestStatus,
   type PatientRequestType
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 
 export const practiceOfficeId = defaultPracticeOfficeId
 

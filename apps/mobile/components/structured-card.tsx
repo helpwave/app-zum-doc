@@ -1,7 +1,7 @@
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import {
   type StructuredCardMessage,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 import {
   Button,
   ChatMessageBubble,

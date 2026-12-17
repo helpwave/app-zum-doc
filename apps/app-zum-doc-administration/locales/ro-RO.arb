@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Descărcați cheia",
   "logout": "Deconectare",
   "logoutConfirmTitle": "Vă deconectați?",
-  "logoutConfirmDescription": "La deconectare, cheia de criptare este ștearsă de pe acest dispozitiv. La următoarea autentificare va trebui să încărcați din nou cheia.",
+  "logoutConfirmDescription": "Deconectarea încheie această sesiune pe acest dispozitiv.",
   "officeInformationIncompleteTitle": "Profilul cabinetului este incomplet",
   "officeInformationIncompleteDescription": "Vă rugăm să adăugați numele cabinetului, adresa, cel puțin o specialitate și programul de funcționare.",
   "completeOfficeInformation": "Completați profilul cabinetului",

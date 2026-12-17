@@ -10,6 +10,9 @@ services:
     environment:
       DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
       SEED_PATH: /seed.json
+      INBOX_KEY_STORE: /var/lib/portal/keys
+    volumes:
+      - portal-inbox:/var/lib/portal
     depends_on:
       portal-postgres:
         condition: service_healthy

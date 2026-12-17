@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Λήψη κλειδιού",
   "logout": "Αποσύνδεση",
   "logoutConfirmTitle": "Αποσύνδεση;",
-  "logoutConfirmDescription": "Η αποσύνδεση διαγράφει το κλειδί κρυπτογράφησης από αυτή τη συσκευή. Την επόμενη φορά που θα συνδεθείτε, θα πρέπει να μεταφορτώσετε ξανά το κλειδί.",
+  "logoutConfirmDescription": "Η αποσύνδεση τερματίζει αυτή τη συνεδρία σε αυτή τη συσκευή.",
   "officeInformationIncompleteTitle": "Το προφίλ του ιατρείου σας δεν είναι πλήρες",
   "officeInformationIncompleteDescription": "Προσθέστε όνομα ιατρείου, διεύθυνση, τουλάχιστον μία ειδικότητα και ώρες λειτουργίας.",
   "completeOfficeInformation": "Ολοκλήρωση προφίλ ιατρείου",

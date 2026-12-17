@@ -12,7 +12,7 @@ use axum::{Json, Router};
 
 mod app_env;
 use futures_util::Stream;
-use inbox_server::{checked_inbox, Inbox, InboxError, InboxMessage, LiveInboxes, PageRequest};
+use inbox_server::{checked_inbox, Inbox, InboxEncryptedMessage, InboxError, InboxMessage, LiveInboxes, PageRequest};
 use serde::Deserialize;
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
@@ -24,22 +24,11 @@ struct AppState {
 }
 
 #[derive(Deserialize)]
-struct PostBody {
-    #[serde(rename = "messageCipher")]
-    message_cipher: String,
-}
-
-#[derive(Deserialize)]
 struct ListQuery {
     #[serde(rename = "fromId", alias = "from_id")]
     from_id: Option<i64>,
     #[serde(rename = "pageSize", alias = "page_size")]
     page_size: Option<i64>,
-}
-
-#[derive(Deserialize)]
-struct ReadBody {
-    id: i64,
 }
 
 #[derive(Deserialize)]
@@ -69,7 +58,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health", get(|| async { "ok" }))
         .route("/v1/inboxes/{inbox}/messages", post(post_message).get(list_messages))
         .route("/v1/inboxes/{inbox}/messages/{id}", get(read_message))
-        .route("/v1/inboxes/{inbox}/read", post(mark_read))
         .route("/v1/inboxes/{inbox}/subscribe", get(subscribe))
         .with_state(state);
     if app_env.allows_cors() {
@@ -84,12 +72,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 async fn post_message(
     State(state): State<AppState>,
     Path(inbox): Path<String>,
-    Json(body): Json<PostBody>,
+    Json(body): Json<InboxEncryptedMessage>,
 ) -> Result<Json<InboxMessage>, (StatusCode, Json<Problem>)> {
-    let cipher = body.message_cipher;
     let stored = state.inbox.clone();
     let live = state.live.clone();
-    let message = blocking(move || stored.post(&inbox, &cipher)).await?;
+    let message = blocking(move || stored.post(&inbox, body)).await?;
     live.publish(message.clone()).await;
     Ok(Json(message))
 }
@@ -116,15 +103,6 @@ async fn list_messages(
 ) -> Result<Json<inbox_server::MessagePage>, (StatusCode, Json<Problem>)> {
     let page = PageRequest::parse(query.from_id, query.page_size).map_err(bad_request)?;
     blocking(move || state.inbox.messages(&inbox, page)).await.map(Json)
-}
-
-async fn mark_read(
-    State(state): State<AppState>,
-    Path(inbox): Path<String>,
-    Json(body): Json<ReadBody>,
-) -> Result<Json<inbox_server::ReadReceipt>, (StatusCode, Json<Problem>)> {
-    let id = body.id;
-    blocking(move || state.inbox.mark_read(&inbox, id)).await.map(Json)
 }
 
 async fn subscribe(
