@@ -77,7 +77,10 @@ function PersonalInformationForm({ profile }: PersonalInformationFormProps) {
   const [form, setForm] = useState(() => formFromProfile(profile))
   const { mutate } = useSavePatientProfile()
   const profileRef = useRef(profile)
-  profileRef.current = profile
+  useEffect(() => {
+    profileRef.current = profile
+  }, [profile])
+  
   useEffect(() => {
     const current = profileRef.current
     mutate({

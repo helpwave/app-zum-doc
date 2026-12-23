@@ -166,22 +166,22 @@ function reviveBytes(value: unknown): unknown {
   return value
 }
 
-function groupOfSnapshot(snapshot: Uint8Array): Uint8Array {
+function groupOfSnapshot(snapshot: Uint8Array): Uint8Array<ArrayBuffer> {
   if (snapshot.length === 0) {
-    return new Uint8Array()
+    return bytes(new Uint8Array())
   }
   try {
     const parsed = JSON.parse(new TextDecoder().decode(snapshot)) as { group?: unknown }
     const group = parsed.group
     if (!Array.isArray(group) || group.length !== 16) {
-      return new Uint8Array()
+      return bytes(new Uint8Array())
     }
     if (!group.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)) {
-      return new Uint8Array()
+      return bytes(new Uint8Array())
     }
-    return Uint8Array.from(group)
+    return bytes(Uint8Array.from(group))
   } catch {
-    return new Uint8Array()
+    return bytes(new Uint8Array())
   }
 }
 
