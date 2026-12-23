@@ -1,6 +1,6 @@
 # Portal API
 
-HTTP service for one practice. Source: `services/portal`. Request bodies and return values are CBOR. The practice dashboard calls `POST /v1/call` with a method name and arguments. Each row below is one method on that path.
+HTTP service for one practice. Source: `services/portal`. Request bodies and return values are JSON. The practice dashboard calls `POST /v1/call` with a method name and arguments. Each row below is one method on that path.
 
 Patient clients do not call this service. They read the office from the directory and send through the inbox and the message relay. The portal is the practice side of those paths.
 

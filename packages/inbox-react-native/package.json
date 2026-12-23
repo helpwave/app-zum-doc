@@ -1,0 +1,33 @@
+{
+  "name": "@app-zum-doc/inbox-react-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React Native inbox crypto",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf node_modules",
+    "build": "node -e \"process.exit(0)\"",
+    "lint": "tsc --noEmit",
+    "test": "node -e \"process.exit(0)\""
+  },
+  "dependencies": {
+    "@app-zum-doc/inbox-core": "workspace:*",
+    "@app-zum-doc/inbox-react": "workspace:*"
+  },
+  "peerDependencies": {
+    "expo": "*",
+    "react": "^19.0.0",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~5.9.2"
+  }
+}

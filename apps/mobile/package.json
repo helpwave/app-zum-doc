@@ -24,8 +24,11 @@
     "test": "node -e \"process.exit(0)\""
   },
   "dependencies": {
-    "@app-zum-doc/openmls-typescript-wrapper": "workspace:*",
-    "@app-zum-doc/utils": "workspace:*",
+    "@app-zum-doc/core": "workspace:*",
+    "@app-zum-doc/directory-api": "workspace:*",
+    "@app-zum-doc/inbox-react-native": "workspace:*",
+    "@app-zum-doc/medication-search-api": "workspace:*",
+    "@app-zum-doc/message-layer-security-react-native": "workspace:*",
     "@expo/vector-icons": "^15.0.2",
     "@helpwave/hightide-design": "0.7.6",
     "@helpwave/hightide-native": "0.10.3",

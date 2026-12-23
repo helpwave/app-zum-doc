@@ -1,7 +1,7 @@
 import {
   patientProfileFullName,
   type PracticeRequest
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import { RequestStatusChip } from '@/components/request-chips'
 import { ActionCard } from '@helpwave/hightide'
 

@@ -9,20 +9,12 @@ import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { useOfficeConversations, useOfficeMessages, useSendOfficeMessage } from "@/hooks/useOfficeChat"
 import { useKeyBoard } from "@/hooks/useKeyBoardIsVisible"
 import {
-  useConversation,
-  useMarkConversationRead,
-  useMessages,
-  useResolveCardAction,
-  useSendMessage,
-} from "@app-zum-doc/utils/hooks"
-import {
   ChatMessageList,
   ChatThreadHeader,
   IconButton
 } from "@helpwave/hightide-native/components"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { ChevronLeft, Phone } from "lucide-react-native"
-import { useEffect, useRef } from "react"
 import { KeyboardAvoidingView, Platform, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAppTranslation } from "../../hooks/useAppTranslation"
@@ -32,53 +24,24 @@ export default function ChatThreadScreen() {
   const { theme } = useAzdTheme()
   const { id } = useLocalSearchParams<{ id: string }>()
   const conversationId = typeof id === "string" ? id : ""
-  const isOfficeGroup = /^[0-9a-f]{32}$/.test(conversationId)
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const markedReadFor = useRef<string | null>(null)
 
-  const conversationQuery = useConversation({ parameters: { conversationId} })
-  const messagesQuery = useMessages({ parameters: { conversationId } })
   const officeConversations = useOfficeConversations()
-  const officeMessages = useOfficeMessages(isOfficeGroup ? conversationId : null)
-  const markRead = useMarkConversationRead()
-  const sendMessage = useSendMessage({ conversationId })
+  const officeMessages = useOfficeMessages(conversationId.length > 0 ? conversationId : null)
   const sendOfficeMessage = useSendOfficeMessage()
-  const resolveCard = useResolveCardAction({ conversationId })
 
-  useEffect(() => {
-    if (!conversationId || isOfficeGroup || markedReadFor.current === conversationId) {
-      return
-    }
-    markedReadFor.current = conversationId
-    markRead.mutate(conversationId)
-  }, [conversationId, isOfficeGroup, markRead])
-
-  const isPending = isOfficeGroup
-    ? officeMessages.isPending
-    : conversationQuery.isPending || messagesQuery.isPending
-  const isError = isOfficeGroup
-    ? officeMessages.isError
-    : conversationQuery.isError || messagesQuery.isError
-  const error = isOfficeGroup
-    ? officeMessages.error
-    : conversationQuery.error ?? messagesQuery.error
-  const messages = isOfficeGroup ? (officeMessages.data ?? []) : (messagesQuery.data ?? [])
-  const activeSend = isOfficeGroup ? sendOfficeMessage : sendMessage
+  const isPending = officeMessages.isPending
+  const isError = officeMessages.isError
+  const error = officeMessages.error
+  const messages = officeMessages.data ?? []
 
   const refetch = () => {
-    if (isOfficeGroup) {
-      void officeMessages.refetch()
-      void officeConversations.refetch()
-      return
-    }
-    void conversationQuery.refetch()
-    void messagesQuery.refetch()
+    void officeMessages.refetch()
+    void officeConversations.refetch()
   }
 
-  const user = isOfficeGroup
-    ? officeConversations.data?.find((item) => item.id === conversationId)?.user
-    : conversationQuery.data?.user
+  const user = officeConversations.data?.find((item) => item.id === conversationId)?.user
   const { isVisible: isKeyboardVisible } = useKeyBoard()
 
   return (
@@ -137,30 +100,18 @@ export default function ChatThreadScreen() {
             <ChatMessageItem
               key={item.id}
               message={item}
-              pendingActionIds={
-                resolveCard.isPending && resolveCard.variables?.messageId === item.id
-                  ? [resolveCard.variables.actionId]
-                  : []
-              }
-              onCardAction={(messageId, actionId) => {
-                resolveCard.mutate({ messageId, actionId })
-              }}
             />
           ))}
         </ChatMessageList>
         <Composer
           placeholder={t("messagePlaceholder")}
           onSend={(text) => {
-            if (isOfficeGroup) {
-              sendOfficeMessage.mutate({ group: conversationId, text })
-              return
-            }
-            sendMessage.mutate(text)
+            sendOfficeMessage.mutate({ group: conversationId, text })
           }}
-          isSending={activeSend.isPending}
+          isSending={sendOfficeMessage.isPending}
           errorMessage={
-            activeSend.isError
-              ? (activeSend.error?.message ?? t("errorUnknown"))
+            sendOfficeMessage.isError
+              ? (sendOfficeMessage.error?.message ?? t("errorUnknown"))
               : null
           }
           style={{paddingBottom: isKeyboardVisible ? theme.padding.xl : insets.bottom + theme.padding.md }}

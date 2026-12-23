@@ -16,8 +16,9 @@ import { hrefForRequest } from "@/lib/request-routes"
 import { Snackbar } from "@/components/snackbar"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { isMyDoctorsOffice, toAppLocale } from "@app-zum-doc/utils/api"
-import { useAddMyDoctor, useDoctorsOffice, useHomeSummary, useMyDoctors, useRemoveMyDoctor } from "@app-zum-doc/utils/hooks"
+import { useDirectoryOffice } from "@/hooks/useDirectoryOffice"
+import { isMyDoctorsOffice, toAppLocale } from "@app-zum-doc/core/api"
+import { useAddMyDoctor, useHomeSummary, useMyDoctors, useRemoveMyDoctor } from "@/hooks/useLocalRecords"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useLocalSearchParams, useRouter, type Href } from "expo-router"
 import { useCallback, useState } from "react"
@@ -31,12 +32,7 @@ export default function DoctorDetailScreen() {
   const { locale: localizationLocale } = useLocalization()
   const locale = toAppLocale(localizationLocale)
   const router = useRouter()
-  const officeQuery = useDoctorsOffice({
-    parameters: doctorsOfficeId === null ? undefined : {
-      id: doctorsOfficeId,
-      locale,
-    }
-  })
+  const officeQuery = useDirectoryOffice(doctorsOfficeId)
   const myDoctorsQuery = useMyDoctors()
   const homeQuery = useHomeSummary({ parameters: { locale } })
   const addMyDoctor = useAddMyDoctor()

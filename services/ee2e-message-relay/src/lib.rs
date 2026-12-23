@@ -1,6 +1,8 @@
 #[cfg(feature = "net")]
 mod broker;
 #[cfg(feature = "server")]
+mod http;
+#[cfg(feature = "server")]
 mod schema;
 #[cfg(feature = "server")]
 mod server;

@@ -6,7 +6,7 @@ on:
       - "**"
     paths:
       - "apps/mobile/**"
-      - "packages/app-zum-doc-utils/**"
+      - "packages/core/**"
       - "scripts/mobile-sync.sh"
       - "apps/mobile/build-metadata.json"
       - ".github/workflows/app-zum-doc-mobile-ios-build.yaml"
@@ -154,7 +154,7 @@ jobs:
           IOS_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
           IOS_TEAM_ID: ${{ steps.signing.outputs.team_id }}
         run: |
-          pnpm --filter @app-zum-doc/utils run init
+          pnpm --filter @app-zum-doc/core run init
           pnpm --filter @app-zum-doc/mobile run prebuild:ios
 
       - name: Build signed IPA

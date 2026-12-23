@@ -14,6 +14,15 @@ diesel::table! {
 }
 
 diesel::table! {
+    relay_welcomes (device, group_id) {
+        device -> Bytea,
+        group_id -> Bytea,
+        epoch -> Int8,
+        welcome -> Bytea,
+    }
+}
+
+diesel::table! {
     relay_messages (id) {
         id -> Int8,
         group_id -> Bytea,

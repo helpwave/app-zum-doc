@@ -28,6 +28,38 @@ async function openAppDatabase(): Promise<AppDatabase> {
       id TEXT PRIMARY KEY NOT NULL,
       doctor_id TEXT NOT NULL,
       requested_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS patient_profiles (
+      id TEXT PRIMARY KEY NOT NULL,
+      body TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS patient_medications (
+      id TEXT PRIMARY KEY NOT NULL,
+      body TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS saved_doctors (
+      id TEXT PRIMARY KEY NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS patient_requests (
+      id TEXT PRIMARY KEY NOT NULL,
+      kind TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY NOT NULL,
+      position INTEGER NOT NULL,
+      body TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS conversation_messages (
+      conversation_id TEXT PRIMARY KEY NOT NULL,
+      body TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS outgoing_messages (
+      id TEXT PRIMARY KEY NOT NULL,
+      conversation_id TEXT NOT NULL,
+      cipher TEXT NOT NULL,
+      created_at INTEGER NOT NULL
     )
   `)
   return drizzle(sqlite, { schema })

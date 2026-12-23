@@ -9,7 +9,7 @@ import type {
   DoctorsOffice,
   RequestBase,
   PatientRequestType,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 import { OKLCHUtils } from "@helpwave/hightide-design/utils"
 import { Chip, ThemedIcon, ThemedPressable, ThemedText } from "@helpwave/hightide-native/components"
 import { StyleAdapterUtils } from "@helpwave/hightide-native/theme"

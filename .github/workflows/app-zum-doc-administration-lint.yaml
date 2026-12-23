@@ -6,14 +6,14 @@ on:
       - main
     paths:
       - "apps/app-zum-doc-administration/**"
-      - "packages/app-zum-doc-utils/**"
+      - "packages/core/**"
       - ".github/workflows/app-zum-doc-administration-lint.yaml"
   pull_request:
     branches:
       - "**"
     paths:
       - "apps/app-zum-doc-administration/**"
-      - "packages/app-zum-doc-utils/**"
+      - "packages/core/**"
       - ".github/workflows/app-zum-doc-administration-lint.yaml"
 
 jobs:
@@ -32,6 +32,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @app-zum-doc/utils run init
+      - run: pnpm --filter @app-zum-doc/core run init
       - run: pnpm --filter @app-zum-doc/administration run init
       - run: pnpm --filter @app-zum-doc/administration lint

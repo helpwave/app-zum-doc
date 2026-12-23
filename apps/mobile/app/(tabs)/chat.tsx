@@ -2,7 +2,7 @@ import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { useOfficeConversations } from "@/hooks/useOfficeChat"
-import type { ConversationPreview } from "@app-zum-doc/utils/api"
+import type { ConversationPreview } from "@app-zum-doc/core/api"
 import {
   SearchBar,
 } from "@helpwave/hightide-native/components"

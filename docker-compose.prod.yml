@@ -85,9 +85,11 @@ services:
       context: ./services/ee2e-message-relay
     environment:
       RELAY_ADDR: 0.0.0.0:7400
+      RELAY_HTTP_ADDR: 0.0.0.0:7405
       DATABASE_URL: postgres://ee2e_message_relay:ee2e_message_relay@ee2e-message-relay-postgres:5432/ee2e_message_relay
     ports:
       - "7400:7400"
+      - "7405:7405"
     depends_on:
       ee2e-message-relay-postgres:
         condition: service_healthy

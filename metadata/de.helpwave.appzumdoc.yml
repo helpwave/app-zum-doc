@@ -27,7 +27,7 @@ Builds:
       - npm install -g pnpm@11.13.0
     init:
       - pnpm install --frozen-lockfile
-      - pnpm --filter @app-zum-doc/utils run init
+      - pnpm --filter @app-zum-doc/core run init
     output: 
       apps/mobile/android/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
     prebuild:

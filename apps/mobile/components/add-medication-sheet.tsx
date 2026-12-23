@@ -5,13 +5,13 @@ import { VirtualList } from "@/components/virtual-list"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import {
-  MedicalProductSearchUnavailableError,
   MedicationSizeUtils,
   type MedicationCatalogItem,
   type MedicationSize,
   type Substance,
-} from "@app-zum-doc/utils/api"
-import { useMedicationSearch } from "@app-zum-doc/utils/hooks"
+} from "@app-zum-doc/core/api"
+import { isMedicationSearchUnavailable } from "@/lib/medication-search"
+import { useMedicationSearch } from "@/hooks/useLocalRecords"
 import {
   Button,
   IconButton,
@@ -320,7 +320,7 @@ export function AddMedicationSheet({
                       textAlign: "center",
                     }}
                   >
-                    {searchQuery.error instanceof MedicalProductSearchUnavailableError
+                    {isMedicationSearchUnavailable(searchQuery.error)
                       ? t("medicationSearchUnavailable")
                       : searchQuery.error?.message ?? t("errorUnknown")}
                   </ThemedText>

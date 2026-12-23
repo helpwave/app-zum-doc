@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Descargar clave",
   "logout": "Cerrar sesión",
   "logoutConfirmTitle": "¿Cerrar sesión?",
-  "logoutConfirmDescription": "Al cerrar sesión se elimina la clave de cifrado de este dispositivo. La próxima vez que inicie sesión, deberá volver a subir la clave.",
+  "logoutConfirmDescription": "Al cerrar sesión finaliza esta sesión en este dispositivo.",
   "officeInformationIncompleteTitle": "El perfil de su consulta está incompleto",
   "officeInformationIncompleteDescription": "Añada el nombre de la consulta, la dirección, al menos una especialidad y el horario de atención.",
   "completeOfficeInformation": "Completar perfil de la consulta",

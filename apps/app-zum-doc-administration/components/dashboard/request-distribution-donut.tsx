@@ -1,4 +1,4 @@
-import type { PracticeRequestDistribution } from '@app-zum-doc/utils/api'
+import type { PracticeRequestDistribution } from '@app-zum-doc/core/api'
 
 type Slice = {
   value: number,

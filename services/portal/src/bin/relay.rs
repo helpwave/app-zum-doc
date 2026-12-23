@@ -8,7 +8,11 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use ee2e_message_relay::{RelayClient, Role};
 use portal::board::{Board, ChatMessage, InboxMessage, Summary};
-use portal::{inbox_key_path, load_inbox_key, required_practice_id, InboxClient, PracticeSession};
+use portal::{
+    inbox_key_store_path, load_inbox_keys, load_or_create_mls_identity, required_practice_id, InboxClient, PortalRecords,
+    PracticeSession,
+};
+use rand::RngCore;
 use serde::Serialize;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -18,15 +22,6 @@ struct Portal {
     session: Mutex<PracticeSession>,
     relay: RelayClient,
     board: Board,
-}
-
-#[derive(Serialize)]
-struct Registration<'a> {
-    practice: &'a str,
-    name: &'a str,
-    address: &'a str,
-    #[serde(rename = "inboxPk")]
-    inbox_pk: String,
 }
 
 #[derive(Serialize)]
@@ -41,16 +36,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let relay_addr = env::var("RELAY_ADDR").unwrap_or_else(|_| "127.0.0.1:7400".to_string());
     let http_addr = env::var("PORTAL_ADDR").unwrap_or_else(|_| "127.0.0.1:7401".to_string());
     let feed_addr = env::var("PORTAL_FEED_ADDR").unwrap_or_else(|_| "127.0.0.1:7403".to_string());
-    let directory_url = env::var("DIRECTORY_URL").unwrap_or_else(|_| "http://127.0.0.1:7402".to_string());
     let practice_id = required_practice_id()?;
-    let practice_name = env::var("PRACTICE_NAME").unwrap_or_else(|_| "Doctor's office".to_string());
-    let practice_address = env::var("PRACTICE_ADDRESS").unwrap_or_else(|_| "Friedrichstrasse 100, Berlin".to_string());
-    let inbox_key = load_inbox_key(&inbox_key_path()?)?;
-    let inbox_pk = hex(&inbox_key.public_key());
-    let session = PracticeSession::open(practice_id.clone(), inbox_key)?;
+    let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://portal:portal@127.0.0.1:5432/portal".to_string());
+    let records = PortalRecords::connect(&database_url)?;
+    let key_store = inbox_key_store_path()?;
+    let inbox_key = load_inbox_keys(&records, &key_store)?;
+    let identity = load_or_create_mls_identity(&key_store)?;
+    let session = PracticeSession::open(practice_id.clone(), inbox_key, identity.signer)?;
     let portal_id = session.portal_id();
     let (relay, mut items, _welcomes) = connect_relay(&relay_addr, portal_id).await?;
-    register_directory(&directory_url, &practice_id, &practice_name, &practice_address, &inbox_pk).await?;
     let state = Arc::new(Portal {
         session: Mutex::new(session),
         relay,
@@ -89,20 +83,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             match inbox.messages(&inbox_practice, cursor).await {
                 Ok(messages) if !messages.is_empty() => {
                     for message in messages {
-                        accept_inbox(&fetcher, &message.cipher).await;
-                        if let Err(err) = inbox.mark_read(&inbox_practice, message.id).await {
-                            eprintln!("portal inbox read: {err}");
-                        }
+                        accept_inbox(&fetcher, &message.message).await;
                         cursor = message.id;
                     }
                 }
                 Ok(_) => match inbox.subscribe(&inbox_practice, cursor).await {
                     Ok(mut subscription) => {
                         while let Ok(Some(message)) = subscription.next_message().await {
-                            accept_inbox(&fetcher, &message.cipher).await;
-                            if let Err(err) = inbox.mark_read(&inbox_practice, message.id).await {
-                                eprintln!("portal inbox read: {err}");
-                            }
+                            accept_inbox(&fetcher, &message.message).await;
                             cursor = message.id;
                         }
                     }
@@ -164,40 +152,10 @@ async fn connect_relay(
     }
 }
 
-async fn register_directory(
-    url: &str,
-    practice_id: &str,
-    name: &str,
-    address: &str,
-    inbox_pk: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let client = reqwest::Client::new();
-    let endpoint = format!("{}/v1/practices", url.trim_end_matches('/'));
-    let body = Registration {
-        practice: practice_id,
-        name,
-        address,
-        inbox_pk: inbox_pk.to_string(),
-    };
-    loop {
-        match client.post(&endpoint).json(&body).send().await {
-            Ok(response) if response.status().is_success() => {
-                eprintln!("portal registered {practice_id} with the directory");
-                return Ok(());
-            }
-            Ok(response) => {
-                eprintln!("portal directory returned {}", response.status());
-            }
-            Err(err) => eprintln!("portal waiting for directory: {err}"),
-        }
-        tokio::time::sleep(Duration::from_millis(300)).await;
-    }
-}
-
-async fn accept_inbox(portal: &Portal, sealed: &[u8]) {
+async fn accept_inbox(portal: &Portal, message: &inbox_server::InboxEncryptedMessage) {
     let opened = {
         let mut session = portal.session.lock().await;
-        let request = match session.open_request(sealed) {
+        let request = match session.open_request(message) {
             Ok(request) => request,
             Err(err) => {
                 eprintln!("portal inbox: {err}");
@@ -211,7 +169,9 @@ async fn accept_inbox(portal: &Portal, sealed: &[u8]) {
         let text = request.text.clone();
         let id = hex(&request.id);
         let at = request.ts;
-        match session.admit(device, &request.kp) {
+        let mut group_id = [0u8; 16];
+        rand::rngs::OsRng.fill_bytes(&mut group_id);
+        match session.admit(device, &request.kp, group_id) {
             Ok(admitted) => (device, text, id, at, admitted),
             Err(err) => {
                 eprintln!("portal inbox: {err}");

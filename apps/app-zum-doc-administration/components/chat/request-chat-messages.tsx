@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, ChatMessageCard } from '@helpwave/hightide'
-import type { StructuredCardMessage } from '@app-zum-doc/utils/api'
+import type { StructuredCardMessage } from '@app-zum-doc/core/api'
 import { RequestDetailDialog } from '@/components/requests/request-detail-dialog'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 

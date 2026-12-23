@@ -14,5 +14,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/ee2e-message-relay /usr/local/bin/ee2e-message-relay
 ENV RELAY_ADDR=0.0.0.0:7400
+ENV RELAY_HTTP_ADDR=0.0.0.0:7405
 EXPOSE 7400
+EXPOSE 7405
 CMD ["ee2e-message-relay"]

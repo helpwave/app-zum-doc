@@ -1,0 +1,23 @@
+{
+  "name": "@app-zum-doc/message-layer-security-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Message layer security types, frames, and office state",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf node_modules",
+    "build": "node -e \"process.exit(0)\"",
+    "lint": "tsc --noEmit",
+    "test": "node -e \"process.exit(0)\""
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2"
+  }
+}

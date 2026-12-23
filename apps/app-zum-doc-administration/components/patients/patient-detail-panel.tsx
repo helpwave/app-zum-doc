@@ -16,7 +16,7 @@ import {
   patientProfileFullName,
   type AppLocale,
   type PracticePatient
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 
 export function PatientDetailPanel({

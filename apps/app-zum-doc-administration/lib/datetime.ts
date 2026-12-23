@@ -1,4 +1,4 @@
-import type { AppLocale } from '@app-zum-doc/utils/api'
+import type { AppLocale } from '@app-zum-doc/core/api'
 
 export function formatDashboardMessageTime(
   time: Date,

@@ -1,6 +1,6 @@
 import type { NextPage } from 'next'
-import { toAppLocale } from '@app-zum-doc/utils/api'
-import { usePracticeConversations } from '@app-zum-doc/utils/hooks'
+import { toAppLocale } from '@app-zum-doc/core/api'
+import { usePracticeConversations } from '@/hooks'
 import { ChatContainer } from '@/components/chat/chat-container'
 import { ConversationList } from '@/components/chat/conversation-list'
 import { Page, QueryState } from '@/components/layout/Page'

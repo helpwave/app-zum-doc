@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import {
   WeekdayUtils,
   type Weekday
-} from '@app-zum-doc/utils/api'
+} from '@app-zum-doc/core/api'
 import {
   emptyOpeningHoursRange,
   isOpeningHoursRangeInvalid,

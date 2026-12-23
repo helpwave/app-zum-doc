@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Anahtarı indir",
   "logout": "Oturumu kapat",
   "logoutConfirmTitle": "Oturum kapatılsın mı?",
-  "logoutConfirmDescription": "Oturumu kapattığınızda şifreleme anahtarı bu cihazdan silinir. Bir sonraki girişinizde anahtarı yeniden yüklemeniz gerekecektir.",
+  "logoutConfirmDescription": "Oturumu kapattığınızda bu cihazdaki oturum sona erer.",
   "officeInformationIncompleteTitle": "Muayenehane profiliniz eksik",
   "officeInformationIncompleteDescription": "Lütfen muayenehane adını, adresi, en az bir uzmanlık alanını ve çalışma saatlerini ekleyin.",
   "completeOfficeInformation": "Muayenehane profilini tamamla",

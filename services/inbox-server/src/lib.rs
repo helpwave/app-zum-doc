@@ -1,5 +1,4 @@
 mod db;
-mod pair;
 mod schema;
 
 use std::sync::Arc;
@@ -10,11 +9,13 @@ use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use schema::inbox_messages;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::{broadcast, Mutex};
 
 use db::DbPool;
 
-pub use pair::{seal_pair_request, InboxKey, PairRequest};
+pub const INBOX_MESSAGE_VERSION: u32 = 1;
+pub const INBOX_ENCRYPTION_ALGORITHM: &str = "HPKE-X25519-HKDF-SHA256-AES256GCM";
 
 const DEFAULT_PAGE_SIZE: i64 = 25;
 const MAX_PAGE_SIZE: i64 = 100;
@@ -27,12 +28,27 @@ pub struct Inbox {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct InboxEncryption {
+    pub algorithm: String,
+    pub key_id: String,
+    pub encapsulated_key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxEncryptedMessage {
+    pub version: u32,
+    pub encryption: InboxEncryption,
+    pub cipher_text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InboxMessage {
     pub id: i64,
     pub inbox: String,
-    pub message_cipher: String,
+    pub message: InboxEncryptedMessage,
     pub server_receive_date: DateTime<Utc>,
-    pub read_date: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -40,14 +56,6 @@ pub struct InboxMessage {
 pub struct MessagePage {
     pub messages: Vec<InboxMessage>,
     pub page_size: i64,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReadReceipt {
-    pub inbox: String,
-    pub id: i64,
-    pub updated: i64,
 }
 
 #[derive(Debug)]
@@ -92,9 +100,8 @@ impl PageRequest {
 struct InboxMessageRow {
     inbox: String,
     id: i64,
-    message_cipher: Vec<u8>,
+    message: Value,
     server_receive_date: DateTime<Utc>,
-    read_date: Option<DateTime<Utc>>,
 }
 
 #[derive(Insertable)]
@@ -102,9 +109,8 @@ struct InboxMessageRow {
 struct NewInboxMessage {
     inbox: String,
     id: i64,
-    message_cipher: Vec<u8>,
+    message: Value,
     server_receive_date: DateTime<Utc>,
-    read_date: Option<DateTime<Utc>>,
 }
 
 impl Inbox {
@@ -114,14 +120,15 @@ impl Inbox {
         })
     }
 
-    pub fn post(&self, inbox: &str, message_cipher: &str) -> Result<InboxMessage, InboxError> {
+    pub fn post(&self, inbox: &str, message: InboxEncryptedMessage) -> Result<InboxMessage, InboxError> {
         let inbox = checked_inbox(inbox).map_err(InboxError::Invalid)?;
-        let cipher = decode_cipher(message_cipher).map_err(InboxError::Invalid)?;
+        checked_message(&message).map_err(InboxError::Invalid)?;
+        let stored = serde_json::to_value(&message).map_err(|_| InboxError::Invalid("inbox message is invalid".to_string()))?;
         let mut connection = self.connection()?;
         let row = connection
-            .transaction::<InboxMessageRow, diesel::result::Error, _>(|connection| assign_message(connection, &inbox, cipher))
+            .transaction::<InboxMessageRow, diesel::result::Error, _>(|connection| assign_message(connection, &inbox, stored))
             .map_err(db_err)?;
-        Ok(message_from_row(row))
+        message_from_row(row).map_err(InboxError::Unavailable)
     }
 
     pub fn message(&self, inbox: &str, id: i64) -> Result<Option<InboxMessage>, InboxError> {
@@ -136,7 +143,7 @@ impl Inbox {
             .first(&mut connection)
             .optional()
             .map_err(db_err)?;
-        Ok(row.map(message_from_row))
+        row.map(message_from_row).transpose().map_err(InboxError::Unavailable)
     }
 
     pub fn messages(&self, inbox: &str, page: PageRequest) -> Result<MessagePage, InboxError> {
@@ -155,30 +162,8 @@ impl Inbox {
             .load(&mut connection)
             .map_err(db_err)?;
         Ok(MessagePage {
-            messages: rows.into_iter().map(message_from_row).collect(),
+            messages: rows.into_iter().map(message_from_row).collect::<Result<Vec<_>, _>>().map_err(InboxError::Unavailable)?,
             page_size: page.page_size,
-        })
-    }
-
-    pub fn mark_read(&self, inbox: &str, id: i64) -> Result<ReadReceipt, InboxError> {
-        let inbox = checked_inbox(inbox).map_err(InboxError::Invalid)?;
-        if id < 1 {
-            return Err(InboxError::Invalid("message id must be at least 1".to_string()));
-        }
-        let mut connection = self.connection()?;
-        let updated = diesel::update(
-            inbox_messages::table
-                .filter(inbox_messages::inbox.eq(&inbox))
-                .filter(inbox_messages::id.le(id))
-                .filter(inbox_messages::read_date.is_null()),
-        )
-        .set(inbox_messages::read_date.eq(Utc::now()))
-        .execute(&mut connection)
-        .map_err(db_err)?;
-        Ok(ReadReceipt {
-            inbox,
-            id,
-            updated: i64::try_from(updated).unwrap_or(i64::MAX),
         })
     }
 
@@ -190,7 +175,7 @@ impl Inbox {
 fn assign_message(
     connection: &mut impl diesel::connection::LoadConnection<Backend = diesel::pg::Pg>,
     inbox: &str,
-    cipher: Vec<u8>,
+    message: Value,
 ) -> Result<InboxMessageRow, diesel::result::Error> {
     #[derive(QueryableByName)]
     struct Assigned {
@@ -208,9 +193,8 @@ fn assign_message(
     let row = NewInboxMessage {
         inbox: inbox.to_string(),
         id: assigned.last_id,
-        message_cipher: cipher,
+        message,
         server_receive_date: Utc::now(),
-        read_date: None,
     };
     diesel::insert_into(inbox_messages::table)
         .values(&row)
@@ -218,14 +202,50 @@ fn assign_message(
         .get_result(connection)
 }
 
-fn message_from_row(row: InboxMessageRow) -> InboxMessage {
-    InboxMessage {
+fn message_from_row(row: InboxMessageRow) -> Result<InboxMessage, String> {
+    let message = serde_json::from_value(row.message).map_err(|_| "inbox message is invalid".to_string())?;
+    Ok(InboxMessage {
         id: row.id,
         inbox: row.inbox,
-        message_cipher: STANDARD.encode(row.message_cipher),
+        message,
         server_receive_date: row.server_receive_date,
-        read_date: row.read_date,
+    })
+}
+
+fn checked_message(message: &InboxEncryptedMessage) -> Result<(), String> {
+    if message.version != INBOX_MESSAGE_VERSION {
+        return Err("inbox message version is invalid".to_string());
     }
+    if message.encryption.algorithm != INBOX_ENCRYPTION_ALGORITHM {
+        return Err("inbox message algorithm is invalid".to_string());
+    }
+    if !valid_key_id(&message.encryption.key_id) {
+        return Err("inbox message key id is invalid".to_string());
+    }
+    let encapsulated = STANDARD
+        .decode(message.encryption.encapsulated_key.trim())
+        .map_err(|_| "inbox message key is invalid".to_string())?;
+    if encapsulated.len() != 32 {
+        return Err("inbox message key is invalid".to_string());
+    }
+    let cipher = STANDARD
+        .decode(message.cipher_text.trim())
+        .map_err(|_| "inbox message ciphertext is invalid".to_string())?;
+    if cipher.len() < 16 || cipher.len() > MAX_CIPHER_BYTES {
+        return Err("inbox message ciphertext is invalid".to_string());
+    }
+    Ok(())
+}
+
+fn valid_key_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 80
+        && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
+        && bytes[0] != b'-'
+        && bytes[0] != b'_'
+        && *bytes.last().unwrap_or(&b'-') != b'-'
+        && *bytes.last().unwrap_or(&b'_') != b'_'
 }
 
 pub fn checked_inbox(value: &str) -> Result<String, String> {
@@ -243,14 +263,6 @@ pub fn checked_inbox(value: &str) -> Result<String, String> {
     } else {
         Err("inbox id is invalid".to_string())
     }
-}
-
-fn decode_cipher(value: &str) -> Result<Vec<u8>, String> {
-    let cipher = STANDARD.decode(value.trim()).map_err(|_| "message cipher must be base64".to_string())?;
-    if cipher.is_empty() || cipher.len() > MAX_CIPHER_BYTES {
-        return Err("message cipher must be 1 to 131072 bytes".to_string());
-    }
-    Ok(cipher)
 }
 
 fn db_err(error: impl std::fmt::Display) -> InboxError {
@@ -317,18 +329,26 @@ mod tests {
         };
         let inbox = Inbox::connect(&url).unwrap();
         let name = format!("inbox-{}", std::process::id());
-        let first = inbox.post(&name, &STANDARD.encode(b"one")).unwrap();
-        let second = inbox.post(&name, &STANDARD.encode(b"two")).unwrap();
+        let first = inbox.post(&name, sample_message("one")).unwrap();
+        let second = inbox.post(&name, sample_message("two")).unwrap();
         assert_eq!(second.id, first.id + 1);
         let page = inbox.messages(&name, PageRequest::parse(Some(first.id), Some(25)).unwrap()).unwrap();
         assert_eq!(page.messages.len(), 1);
         assert_eq!(page.messages[0].id, second.id);
-        assert!(page.messages[0].read_date.is_none());
-        let receipt = inbox.mark_read(&name, first.id).unwrap();
-        assert_eq!(receipt.updated, 1);
+        assert_eq!(page.messages[0].message.encryption.key_id, "abc123");
         let stored = inbox.message(&name, first.id).unwrap().unwrap();
-        assert!(stored.read_date.is_some());
-        let later = inbox.message(&name, second.id).unwrap().unwrap();
-        assert!(later.read_date.is_none());
+        assert_eq!(stored.message.cipher_text, first.message.cipher_text);
+    }
+
+    fn sample_message(label: &str) -> InboxEncryptedMessage {
+        InboxEncryptedMessage {
+            version: 1,
+            encryption: InboxEncryption {
+                algorithm: INBOX_ENCRYPTION_ALGORITHM.to_string(),
+                key_id: "abc123".to_string(),
+                encapsulated_key: STANDARD.encode([7u8; 32]),
+            },
+            cipher_text: STANDARD.encode([label.as_bytes(), &[9u8; 16]].concat()),
+        }
     }
 }

@@ -12,13 +12,12 @@ import {
   toAppLocale,
   patientProfileFullName,
   type DoctorsOfficeOpeningHours,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
+import { useDirectoryOffice, useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
 import {
   useCreateAppointment,
-  useDoctorsOffice,
-  useHomeSummary,
   usePatientProfiles,
-} from "@app-zum-doc/utils/hooks"
+} from "@/hooks/useLocalRecords"
 import {
   Button,
   Card,
@@ -86,7 +85,7 @@ export default function RequestAppointmentScreen() {
   }>()
   const initialDoctorId = typeof doctorIdParam === "string" ? doctorIdParam : null
 
-  const homeQuery = useHomeSummary({ parameters: { locale } })
+  const savedDoctors = useSavedDirectoryOffices()
   const profilesQuery = usePatientProfiles()
   const createAppointment = useCreateAppointment()
   const profileOptions = useMemo(() => {
@@ -107,14 +106,9 @@ export default function RequestAppointmentScreen() {
     { profiles: profileOptions, openingHours: undefined, timeSlots: [] },
   ))
 
-  const officeQuery = useDoctorsOffice({
-    parameters: form.doctorId === null ? undefined : {
-      id: form.doctorId,
-      locale
-    }
-  })
+  const officeQuery = useDirectoryOffice(form.doctorId)
   const doctorOptions = useMemo(() => {
-    const options = (homeQuery.data?.myDoctors ?? []).map((doctor) => ({
+    const options = (savedDoctors.data ?? []).map((doctor) => ({
       id: doctor.id,
       label: doctor.name,
     }))
@@ -128,7 +122,7 @@ export default function RequestAppointmentScreen() {
       ]
     }
     return options
-  }, [homeQuery.data?.myDoctors, officeQuery.data])
+  }, [savedDoctors.data, officeQuery.data])
   const openingHours = officeQuery.data?.openingHours
   const timeSlots = useMemo(() => {
     if (!openingHours || !form.date) {
@@ -169,11 +163,11 @@ export default function RequestAppointmentScreen() {
         title={t("requestAppointment")}
       />
       <QueryState
-        isPending={homeQuery.isPending || profilesQuery.isPending}
-        isError={homeQuery.isError || profilesQuery.isError}
-        error={homeQuery.error ?? profilesQuery.error}
+        isPending={savedDoctors.isPending || profilesQuery.isPending}
+        isError={savedDoctors.isError || profilesQuery.isError}
+        error={savedDoctors.error ?? profilesQuery.error}
         onRetry={() => {
-          void homeQuery.refetch()
+          void savedDoctors.refetch()
           void profilesQuery.refetch()
         }}
         loadingLabel={t("loadingHome")}

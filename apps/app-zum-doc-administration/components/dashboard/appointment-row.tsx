@@ -1,4 +1,4 @@
-import type { PracticeDashboardAppointment } from '@app-zum-doc/utils/api'
+import type { PracticeDashboardAppointment } from '@app-zum-doc/core/api'
 import { DashboardListRow } from '@/components/dashboard/list-row'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 

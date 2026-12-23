@@ -1,6 +1,6 @@
 import {
   type AttachmentMessage,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 import { ChatAttachmentMessageBubble } from "@helpwave/hightide-native/components"
 
 type AttachmentCardProps = {

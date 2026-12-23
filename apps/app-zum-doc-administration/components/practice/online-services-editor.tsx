@@ -1,5 +1,5 @@
 import { LabelledCheckbox } from '@helpwave/hightide'
-import type { DoctorsOfficeOnlineServices } from '@app-zum-doc/utils/api'
+import type { DoctorsOfficeOnlineServices } from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 
 export function OnlineServicesEditor({

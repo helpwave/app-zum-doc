@@ -7,10 +7,12 @@ use openmls::prelude::tls_codec::Deserialize as TlsDeserialize;
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
-use rand::RngCore;
 use sha2::{Digest, Sha256};
 use ee2e_message_relay::{decode_note, encode_note};
-use inbox_server::{InboxKey, PairRequest};
+use inbox_server::InboxEncryptedMessage;
+
+use crate::inbox_crypto::PairRequest;
+use crate::inbox_key::InboxKeys;
 
 pub const ECHO_PREFIX: &str = "Doctors Echo: ";
 pub const PRACTICE: &str = PRACTICE_ID;
@@ -60,16 +62,16 @@ pub struct PracticeSession {
     signer: SignatureKeyPair,
     credential: Vec<u8>,
     portal_id: [u8; 16],
+    #[allow(dead_code)]
     practice_id: String,
-    inbox: InboxKey,
+    inbox: InboxKeys,
     seen: HashSet<Vec<u8>>,
     groups: HashMap<Vec<u8>, MlsGroup>,
 }
 
 impl PracticeSession {
-    pub fn open(practice_id: String, inbox: InboxKey) -> Result<Self, SessionError> {
+    pub fn open(practice_id: String, inbox: InboxKeys, signer: SignatureKeyPair) -> Result<Self, SessionError> {
         let provider = OpenMlsRustCrypto::default();
-        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(fail)?;
         signer.store(provider.storage()).map_err(fail)?;
         let portal_id = hash16(signer.public());
         let credential = practice_credential(signer.public())?;
@@ -90,11 +92,11 @@ impl PracticeSession {
     }
 
     pub fn inbox_public(&self) -> [u8; 32] {
-        self.inbox.public_key()
+        self.inbox.current_public()
     }
 
-    pub fn open_request(&mut self, sealed: &[u8]) -> Result<PairRequest, SessionError> {
-        let request = self.inbox.open(&self.practice_id, sealed).map_err(SessionError::new)?;
+    pub fn open_request(&mut self, message: &InboxEncryptedMessage) -> Result<PairRequest, SessionError> {
+        let request = self.inbox.open(message).map_err(SessionError::new)?;
         if !self.seen.insert(request.id.clone()) {
             return Err(SessionError::new("duplicate request"));
         }
@@ -105,6 +107,7 @@ impl PracticeSession {
         &mut self,
         device: [u8; 16],
         key_package: &[u8],
+        group_id: [u8; 16],
     ) -> Result<Admitted, SessionError> {
         let kp = KeyPackageIn::tls_deserialize_exact(key_package)
             .map_err(fail)?
@@ -114,15 +117,13 @@ impl PracticeSession {
             return Err(SessionError::new("key package ciphersuite must be 0x0003"));
         }
         let member: PatientCredential =
-            ciborium::from_reader(kp.leaf_node().credential().serialized_content())
-                .map_err(fail)?;
+            serde_json::from_slice(kp.leaf_node().credential().serialized_content()).map_err(fail)?;
         if member.role != "patient" || member.member.len() != 16 {
             return Err(SessionError::new(
                 "key package credential must be a patient member",
             ));
         }
         let _device = device;
-        let group_id_bytes = random_id();
         let config = MlsGroupCreateConfig::builder()
             .ciphersuite(CIPHERSUITE)
             .use_ratchet_tree_extension(true)
@@ -131,7 +132,7 @@ impl PracticeSession {
             &self.provider,
             &self.signer,
             &config,
-            GroupId::from_slice(&group_id_bytes),
+            GroupId::from_slice(&group_id),
             self.leaf_credential(),
         )
         .map_err(fail)?;
@@ -151,16 +152,16 @@ impl PracticeSession {
     }
 
     pub fn handle_application(&mut self, group_id: &[u8], message: &[u8]) -> Result<Option<Handled>, SessionError> {
-        let text = self.decrypt(group_id, message)?;
+        let text = self.read_text(group_id, message)?;
         if text.starts_with(ECHO_PREFIX) {
             return Ok(None);
         }
         let reply_text = format!("{ECHO_PREFIX}{text}");
-        let reply = self.encrypt(group_id, &reply_text)?;
+        let reply = self.seal_text(group_id, &reply_text)?;
         Ok(Some(Handled { text, reply }))
     }
 
-    fn decrypt(&mut self, group_id: &[u8], message: &[u8]) -> Result<String, SessionError> {
+    pub fn read_text(&mut self, group_id: &[u8], message: &[u8]) -> Result<String, SessionError> {
         let Self {
             provider, groups, ..
         } = self;
@@ -171,7 +172,7 @@ impl PracticeSession {
         decode_note(&plain).map_err(SessionError::new)
     }
 
-    fn encrypt(&mut self, group_id: &[u8], text: &str) -> Result<Outgoing, SessionError> {
+    pub fn seal_text(&mut self, group_id: &[u8], text: &str) -> Result<Outgoing, SessionError> {
         let plain = encode_note(text).map_err(SessionError::new)?;
         let Self {
             provider,
@@ -224,12 +225,6 @@ fn decrypt_application(
         ProcessedMessageContent::ApplicationMessage(application) => Ok(application.into_bytes()),
         _ => Err(SessionError::new("expected an application message")),
     }
-}
-
-fn random_id() -> [u8; 16] {
-    let mut id = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut id);
-    id
 }
 
 fn hash16(bytes: &[u8]) -> [u8; 16] {

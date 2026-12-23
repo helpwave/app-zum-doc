@@ -1,6 +1,6 @@
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import type { MedicationSize, Substance } from "@app-zum-doc/utils/api"
+import type { MedicationSize, Substance } from "@app-zum-doc/core/api"
 import { Card, ThemedText } from "@helpwave/hightide-native/components"
 import type { ReactNode } from "react"
 import { View } from "react-native"

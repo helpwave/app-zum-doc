@@ -1,7 +1,7 @@
 import { ChatMessageBubble } from "@helpwave/hightide-native/components"
 import {
   type TextMessage,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 
 type MessageBubbleProps = {
   message: TextMessage

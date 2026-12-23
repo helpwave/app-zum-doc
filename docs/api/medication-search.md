@@ -1,6 +1,6 @@
 # Medication search API
 
-HTTP service. Source: `services/medical-product-search`. The same handler answers the path with and without a trailing slash. Return values are CBOR.
+HTTP service. Source: `services/medical-product-search`. The same handler answers the path with and without a trailing slash. Return values are JSON.
 
 | Method | Authorization | Path | Function | Body | Return |
 | --- | --- | --- | --- | --- | --- |

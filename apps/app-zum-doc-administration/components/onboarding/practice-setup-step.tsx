@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Button, FormFieldLayout, Input } from '@helpwave/hightide'
-import { toAppLocale, type Address } from '@app-zum-doc/utils/api'
+import { toAppLocale, type Address } from '@app-zum-doc/core/api'
 import {
   useCompletePracticeOnboarding,
   usePracticeMyData,
   useSpecializations
-} from '@app-zum-doc/utils/hooks'
+} from '@/hooks'
 import { QueryState } from '@/components/layout/Page'
 import { OnboardingScreen } from '@/components/onboarding/onboarding-screen'
 import { SpecializationEditor } from '@/components/practice/specialization-editor'

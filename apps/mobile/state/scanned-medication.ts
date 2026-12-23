@@ -1,4 +1,4 @@
-import type { MedicationCatalogItem } from "@app-zum-doc/utils/api"
+import type { MedicationCatalogItem } from "@app-zum-doc/core/api"
 import { useSyncExternalStore } from "react"
 
 type ScannedMedicationResult = {

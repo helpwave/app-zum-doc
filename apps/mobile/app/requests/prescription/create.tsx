@@ -9,14 +9,13 @@ import {
   toAppLocale,
   patientProfileFullName,
   type MedicationSize,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
+import { useDirectoryOffice, useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
 import {
   useCreatePrescription,
-  useDoctorsOffice,
-  useHomeSummary,
   usePatientProfiles,
   usePrescription,
-} from "@app-zum-doc/utils/hooks"
+} from "@/hooks/useLocalRecords"
 import {
   Button,
   Card,
@@ -102,7 +101,7 @@ export default function CreatePrescriptionScreen() {
   const reorderFrom =
     typeof params.reorderFrom === "string" ? params.reorderFrom : null
 
-  const homeQuery = useHomeSummary({ parameters: { locale } })
+  const savedDoctors = useSavedDirectoryOffices()
   const profilesQuery = usePatientProfiles()
   const reorderQuery = usePrescription({
     parameters: !reorderFrom ? undefined : {
@@ -146,14 +145,9 @@ export default function CreatePrescriptionScreen() {
     null,
   )
 
-  const officeQuery = useDoctorsOffice({
-    parameters: form.doctorId === null ? undefined : {
-      id: form.doctorId,
-      locale,
-    }
-  })
+  const officeQuery = useDirectoryOffice(form.doctorId)
   const doctorOptions = useMemo(() => {
-    const options = (homeQuery.data?.myDoctors ?? []).map((doctor) => ({
+    const options = (savedDoctors.data ?? []).map((doctor) => ({
       id: doctor.id,
       label: doctor.name,
     }))
@@ -167,7 +161,7 @@ export default function CreatePrescriptionScreen() {
       ]
     }
     return options
-  }, [homeQuery.data?.myDoctors, officeQuery.data])
+  }, [savedDoctors.data, officeQuery.data])
 
   const canSubmit =
     form.doctorId != null
@@ -175,7 +169,7 @@ export default function CreatePrescriptionScreen() {
     && form.medications.length > 0
 
   const isPending =
-    homeQuery.isPending
+    savedDoctors.isPending
     || profilesQuery.isPending
     || (reorderFrom != null && reorderQuery.isPending && !form.didPrefillReorder)
 
@@ -192,10 +186,10 @@ export default function CreatePrescriptionScreen() {
       />
       <QueryState
         isPending={isPending}
-        isError={homeQuery.isError || profilesQuery.isError || reorderQuery.isError}
-        error={homeQuery.error ?? profilesQuery.error ?? reorderQuery.error}
+        isError={savedDoctors.isError || profilesQuery.isError || reorderQuery.isError}
+        error={savedDoctors.error ?? profilesQuery.error ?? reorderQuery.error}
         onRetry={() => {
-          void homeQuery.refetch()
+          void savedDoctors.refetch()
           void profilesQuery.refetch()
           if (reorderFrom != null) {
             void reorderQuery.refetch()

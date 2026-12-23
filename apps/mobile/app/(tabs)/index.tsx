@@ -5,8 +5,9 @@ import { homeQuickActions } from "@/lib/quick-actions"
 import { Section } from "@/components/section"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { toAppLocale } from "@app-zum-doc/utils/api"
-import { useHomeSummary } from "@app-zum-doc/utils/hooks"
+import { toAppLocale } from "@app-zum-doc/core/api"
+import { useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
+import { useHomeSummary } from "@/hooks/useLocalRecords"
 import { Button } from "@helpwave/hightide-native/components"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useRouter, type Href } from "expo-router"
@@ -38,6 +39,7 @@ export default function HomeScreen() {
   const { locale: localizationLocale } = useLocalization()
   const locale = toAppLocale(localizationLocale)
   const homeQuery = useHomeSummary({ parameters: { locale }})
+  const savedDoctors = useSavedDirectoryOffices()
 
   return (
     <View
@@ -47,11 +49,12 @@ export default function HomeScreen() {
       }}
     >
       <QueryState
-        isPending={homeQuery.isPending}
-        isError={homeQuery.isError}
-        error={homeQuery.error}
+        isPending={homeQuery.isPending || savedDoctors.isPending}
+        isError={homeQuery.isError || savedDoctors.isError}
+        error={homeQuery.error ?? savedDoctors.error}
         onRetry={() => {
           void homeQuery.refetch()
+          void savedDoctors.refetch()
         }}
         loadingLabel={t("loadingHome")}
       >
@@ -101,7 +104,7 @@ export default function HomeScreen() {
                       gap: theme.spacing.md + theme.spacing.sm,
                     }}
                   >
-                    {homeQuery.data.myDoctors.map((doctor) => (
+                    {(savedDoctors.data ?? []).map((doctor) => (
                       <StartDoctorCard
                         key={doctor.id}
                         doctor={doctor}

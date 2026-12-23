@@ -5,12 +5,11 @@ import {
   defaultDoctorsOfficeEmailNotifications,
   toAppLocale,
   type DoctorsOfficeEmailNotifications
-} from '@app-zum-doc/utils/api'
-import { useDoctorsOffice, useUpdateDoctorsOffice } from '@app-zum-doc/utils/hooks'
+} from '@app-zum-doc/core/api'
+import { useDoctorsOffice, useUpdateDoctorsOffice } from '@/hooks'
 import { PracticeExpandableSection } from '@/components/practice/practice-expandable-section'
 import { SettingsField } from '@/components/practice/settings-field'
 import { EmailNotificationFields } from '@/components/settings/email-notification-fields'
-import { EncryptionSection } from '@/components/settings/encryption-section'
 import { HourFormatSelect } from '@/components/settings/hour-format-select'
 import { LogoutSection } from '@/components/settings/logout-section'
 import { Page, QueryState } from '@/components/layout/Page'
@@ -115,8 +114,6 @@ const SettingsPage: NextPage = () => {
               />
             </div>
           </PracticeExpandableSection>
-
-          <EncryptionSection />
 
           <LogoutSection />
         </div>

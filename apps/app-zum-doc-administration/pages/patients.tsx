@@ -2,13 +2,13 @@ import type { NextPage } from 'next'
 import { useState } from 'react'
 import { Button } from '@helpwave/hightide'
 import { Plus } from 'lucide-react'
-import { toAppLocale } from '@app-zum-doc/utils/api'
+import { toAppLocale } from '@app-zum-doc/core/api'
 import {
   useCreatePracticePatient,
   useDeletePracticePatient,
   usePracticePatients,
   useSetPracticePatientBlocked
-} from '@app-zum-doc/utils/hooks'
+} from '@/hooks'
 import { Page, QueryState } from '@/components/layout/Page'
 import { CreatePatientDialog } from '@/components/patients/create-patient-dialog'
 import {

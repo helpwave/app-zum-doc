@@ -1,6 +1,6 @@
 import { Button, IconButton, Select } from '@helpwave/hightide'
 import { Plus, Trash2 } from 'lucide-react'
-import type { SearchSpecialization } from '@app-zum-doc/utils/api'
+import type { SearchSpecialization } from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 import { useMemo } from 'react'
 

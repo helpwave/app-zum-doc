@@ -4,8 +4,9 @@ import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { hrefForRequest } from "@/lib/request-routes"
-import { PatientRequestTypeUtils, toAppLocale, type PatientRequestType } from "@app-zum-doc/utils/api"
-import { useDoctorsOffice, useHomeSummary } from "@app-zum-doc/utils/hooks"
+import { useDirectoryOffice, useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
+import { PatientRequestTypeUtils, toAppLocale, type PatientRequestType } from "@app-zum-doc/core/api"
+import { useHomeSummary } from "@/hooks/useLocalRecords"
 import { ThemedPressable, ThemedText } from "@helpwave/hightide-native/components"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useLocalSearchParams, useRouter } from "expo-router"
@@ -58,12 +59,8 @@ export default function RequestsScreen() {
   }>()
   const doctorId = typeof doctorIdParam === "string" ? doctorIdParam : null
   const homeQuery = useHomeSummary({ parameters: { locale } })
-  const doctorQuery = useDoctorsOffice({
-    parameters: doctorId === null ? undefined : {
-      id: doctorId,
-      locale,
-    }
-  })
+  const doctorQuery = useDirectoryOffice(doctorId)
+  const savedDoctors = useSavedDirectoryOffices()
   const [selectedRequestType, setSelectedRequestType] = useState<PatientRequestType | null>(null)
 
   const typeLabels: Record<PatientRequestType, string> = {
@@ -85,7 +82,7 @@ export default function RequestsScreen() {
 
   const title = doctorId
     ? doctorQuery.data?.name
-      ?? homeQuery.data?.myDoctors.find((doctor) => doctor.id === doctorId)?.name
+      ?? savedDoctors.data?.find((doctor) => doctor.id === doctorId)?.name
       ?? requests[0]?.doctorsOffice.name
       ?? ""
     : t("allRequests")

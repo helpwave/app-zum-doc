@@ -112,9 +112,11 @@ services:
     environment:
       APP_ENV: development
       RELAY_ADDR: 0.0.0.0:7400
+      RELAY_HTTP_ADDR: 0.0.0.0:7405
       DATABASE_URL: postgres://ee2e_message_relay:ee2e_message_relay@ee2e-message-relay-postgres:5432/ee2e_message_relay
     ports:
       - "7400:7400"
+      - "7405:7405"
     depends_on:
       ee2e-message-relay-postgres:
         condition: service_healthy
@@ -142,8 +144,10 @@ services:
       DIRECTORY_URL: http://directory:7402
       PRACTICE_ID: doctors-office
       INBOX_KEY_PATH: /var/lib/portal/inbox.key
+      INBOX_KEY_STORE: /var/lib/portal/keys
       INBOX_URL: http://inbox-server:7404
       RELAY_ADDR: ee2e-message-relay:7400
+      RELAY_HTTP_URL: http://ee2e-message-relay:7405
       DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
     volumes:
       - portal-inbox:/var/lib/portal
@@ -168,6 +172,9 @@ services:
     environment:
       DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
       SEED_PATH: /seed.json
+      INBOX_KEY_STORE: /var/lib/portal/keys
+    volumes:
+      - portal-inbox:/var/lib/portal
     depends_on:
       portal-postgres:
         condition: service_healthy

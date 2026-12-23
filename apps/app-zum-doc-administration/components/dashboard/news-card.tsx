@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import type { AppLocale } from '@app-zum-doc/utils/api'
+import type { AppLocale } from '@app-zum-doc/core/api'
 import { formatNewsDate } from '@/lib/datetime'
 import type { PracticeNewsItem } from '@/lib/news'
 

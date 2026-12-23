@@ -7,7 +7,7 @@ import { useAzdTheme } from "@/hooks/useAzdTheme"
 import {
   doctorsOfficeStatusFromOpeningHours,
   type DoctorsOffice,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 import { ColorPairToken } from "@helpwave/hightide-design/theme-tokens"
 import { HexColorUtils } from "@helpwave/hightide-design/utils"
 import { Avatar, ThemedPressable } from "@helpwave/hightide-native/components"

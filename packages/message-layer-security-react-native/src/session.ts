@@ -1,0 +1,193 @@
+import { mlsCall } from "./mls"
+
+type MlsResponse = {
+  snapshot: Uint8Array
+  key_package: Uint8Array
+  group: Uint8Array
+  epoch: number
+  message: Uint8Array
+  text: string
+  error: string
+}
+
+type DeviceRecord = {
+  device: Uint8Array
+  member: Uint8Array
+  keyPackage: Uint8Array
+  mls?: Uint8Array
+}
+
+type GroupRecord = {
+  welcome: Uint8Array
+  epoch: number
+}
+
+export class DeviceSession {
+  private device = randomBytes(16)
+  private member = randomBytes(16)
+  private snapshot = new Uint8Array()
+  private packageBytes = new Uint8Array()
+  private group = new Uint8Array()
+  private joined = false
+
+  isJoined(): boolean {
+    return this.joined && this.group.length === 16
+  }
+
+  deviceId(): Uint8Array {
+    return this.device
+  }
+
+  memberId(): Uint8Array {
+    return this.member
+  }
+
+  groupId(): Uint8Array {
+    return this.group
+  }
+
+  keyPackage(): Uint8Array {
+    if (this.packageBytes.length === 0) {
+      const created = this.call({ op: "create", device: this.device, member: this.member })
+      this.snapshot = bytes(created.snapshot)
+      this.packageBytes = bytes(created.key_package)
+    }
+    return this.packageBytes
+  }
+
+  join(welcome: Uint8Array, group?: Uint8Array): { group: Uint8Array, epoch: number } {
+    const joined = this.call({ op: "join", snapshot: this.snapshot, welcome: bytes(welcome) })
+    this.snapshot = bytes(joined.snapshot)
+    this.packageBytes = bytes(joined.key_package)
+    this.group = bytes(joined.group)
+    this.joined = this.group.length === 16
+    if (group !== undefined && !sameBytes(this.group, bytes(group))) {
+      throw new Error("welcome belongs to another group")
+    }
+    return { group: this.group, epoch: joined.epoch }
+  }
+
+  encrypt(group: Uint8Array, text: string): { epoch: number, message: Uint8Array } {
+    const sealed = this.call({ op: "encrypt", snapshot: this.snapshot, group: bytes(group), text })
+    this.snapshot = bytes(sealed.snapshot)
+    this.group = bytes(sealed.group)
+    return { epoch: sealed.epoch, message: bytes(sealed.message) }
+  }
+
+  decrypt(group: Uint8Array, message: Uint8Array): string {
+    const opened = this.call({ op: "decrypt", snapshot: this.snapshot, group: bytes(group), message: bytes(message) })
+    this.snapshot = bytes(opened.snapshot)
+    return opened.text
+  }
+
+  exportState(): Uint8Array {
+    return this.snapshot
+  }
+
+  importDevice(secret: DeviceRecord): void {
+    this.device = bytes(secret.device)
+    this.member = bytes(secret.member)
+    this.packageBytes = bytes(secret.keyPackage)
+    this.snapshot = bytes(secret.mls ?? new Uint8Array())
+    const stored = groupOfSnapshot(this.snapshot)
+    if (stored.length === 16) {
+      this.group = stored
+      this.joined = true
+    }
+  }
+
+  importGroup(group: Uint8Array, secret: GroupRecord): void {
+    const groupId = bytes(group)
+    if (this.joined && sameBytes(this.group, groupId)) {
+      return
+    }
+    if (this.snapshot.length === 0) {
+      return
+    }
+    const stored = groupOfSnapshot(this.snapshot)
+    if (stored.length === 16 && sameBytes(stored, groupId)) {
+      this.group = stored
+      this.joined = true
+      return
+    }
+    this.join(bytes(secret.welcome), groupId)
+  }
+
+  private call(request: Record<string, unknown>): MlsResponse {
+    const encoded = encodeJson(request)
+    const decoded = decodeJson(mlsCall(encoded))
+    if (decoded.error.length > 0) {
+      throw new Error(decoded.error)
+    }
+    return decoded
+  }
+}
+
+function randomBytes(size: number): Uint8Array {
+  const bytes = new Uint8Array(size)
+  crypto.getRandomValues(bytes)
+  return bytes
+}
+
+function bytes(value: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(value.byteLength)
+  copy.set(value)
+  return copy
+}
+
+function encodeJson(value: unknown): Uint8Array {
+  const text = JSON.stringify(value, (_key, item: unknown) => {
+    if (item instanceof Uint8Array) {
+      return Array.from(item)
+    }
+    return item
+  })
+  return new TextEncoder().encode(text)
+}
+
+function decodeJson(value: Uint8Array): MlsResponse {
+  return reviveBytes(JSON.parse(new TextDecoder().decode(value))) as MlsResponse
+}
+
+function reviveBytes(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    if (value.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)) {
+      return Uint8Array.from(value)
+    }
+    return value.map((item) => reviveBytes(item))
+  }
+  if (value !== null && typeof value === "object") {
+    const revived: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      revived[key] = reviveBytes(item)
+    }
+    return revived
+  }
+  return value
+}
+
+function groupOfSnapshot(snapshot: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (snapshot.length === 0) {
+    return bytes(new Uint8Array())
+  }
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(snapshot)) as { group?: unknown }
+    const group = parsed.group
+    if (!Array.isArray(group) || group.length !== 16) {
+      return bytes(new Uint8Array())
+    }
+    if (!group.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)) {
+      return bytes(new Uint8Array())
+    }
+    return bytes(Uint8Array.from(group))
+  } catch {
+    return bytes(new Uint8Array())
+  }
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  return left.every((byte, index) => byte === right[index])
+}

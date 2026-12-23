@@ -6,7 +6,7 @@ import {
   formatConversationPreviewTime,
   toAppLocale,
   type ConversationPreview,
-} from "@app-zum-doc/utils/api"
+} from "@app-zum-doc/core/api"
 import {
   ChatConversationRow,
 } from "@helpwave/hightide-native/components"

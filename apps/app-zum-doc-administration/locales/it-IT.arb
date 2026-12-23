@@ -295,7 +295,7 @@
   "onboardingDownloadingKey": "Scarica chiave",
   "logout": "Esci",
   "logoutConfirmTitle": "Uscire?",
-  "logoutConfirmDescription": "Uscendo, la chiave di crittografia viene eliminata da questo dispositivo. Al prossimo accesso dovrà caricare di nuovo la chiave.",
+  "logoutConfirmDescription": "Uscendo si termina questa sessione su questo dispositivo.",
   "officeInformationIncompleteTitle": "Il profilo del Suo studio è incompleto",
   "officeInformationIncompleteDescription": "Aggiunga il nome dello studio, l’indirizzo, almeno una specializzazione e gli orari di apertura.",
   "completeOfficeInformation": "Completa il profilo dello studio",
