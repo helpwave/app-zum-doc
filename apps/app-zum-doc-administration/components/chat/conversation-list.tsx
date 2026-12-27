@@ -41,8 +41,7 @@ export function ConversationList({
   const filteredConversations = useMemo(() => {
     const query = search.trim().toLowerCase()
     return conversations.filter((conversation) =>
-      conversationMatchesSearch(conversation, query)
-    )
+      conversationMatchesSearch(conversation, query))
   }, [conversations, search])
 
   const emptyLabel = conversations.length === 0
