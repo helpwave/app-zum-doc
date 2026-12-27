@@ -16,5 +16,5 @@
     "expo-env.d.ts",
     "../../packages/core/src/**/*.d.ts"
   ],
-  "exclude": ["node_modules", "**/*.test.ts"]
+  "exclude": ["node_modules"]
 }

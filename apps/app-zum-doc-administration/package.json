@@ -13,7 +13,7 @@
     "start": "npx serve out",
     "lint": "node ./scripts/typecheck.mjs && eslint .",
     "init": "pnpm run build-intl",
-    "test": "node -e \"process.exit(0)\""
+    "test": "jest --passWithNoTests"
   },
   "dependencies": {
     "@app-zum-doc/core": "workspace:*",
@@ -30,14 +30,18 @@
   "devDependencies": {
     "@helpwave/eslint-config": "0.0.11",
     "@tailwindcss/postcss": "4.3.1",
+    "@types/jest": "^30.0.0",
     "@types/node": "24.5.2",
     "@types/react": "~19.3.0",
     "@types/react-dom": "~19.3.0",
     "autoprefixer": "10.5.0",
     "eslint": "9.25.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "postcss": "8.5.15",
     "postcss-flexbugs-fixes": "5.0.2",
     "tailwindcss": "4.3.1",
+    "ts-node": "^10.9.2",
     "typescript": "~5.9.2"
   }
 }

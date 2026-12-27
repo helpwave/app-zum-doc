@@ -15,7 +15,7 @@
     "clean": "rm -rf node_modules",
     "build": "node -e \"process.exit(0)\"",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types src/relay.test.ts && cargo test --manifest-path mls/Cargo.toml --offline"
+    "test": "jest && cargo test --manifest-path mls/Cargo.toml --offline"
   },
   "dependencies": {
     "@app-zum-doc/message-layer-security-core": "workspace:*",
@@ -29,7 +29,11 @@
     "react-native-tcp-socket": "*"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "24.5.2",
     "@types/react": "~19.3.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.16",
     "typescript": "~5.9.2"
   }
 }

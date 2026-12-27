@@ -29,7 +29,7 @@
     "init": "pnpm run build-intl && pnpm run barrel",
     "build": "node -e \"process.exit(0)\"",
     "lint": "node -e \"process.exit(0)\"",
-    "test": "node -e \"process.exit(0)\""
+    "test": "jest --passWithNoTests"
   },
   "dependencies": {
     "@helpwave/hightide-design": "0.7.6",
@@ -38,8 +38,11 @@
   },
   "devDependencies": {
     "@helpwave/eslint-config": "0.0.11",
+    "@types/jest": "^30.0.0",
     "@types/node": "24.5.2",
     "eslint": "9.25.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.16",
     "typescript": "~5.9.2"
   }
 }
