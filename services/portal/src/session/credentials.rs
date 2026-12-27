@@ -15,7 +15,6 @@ use super::SessionError;
 pub const PRACTICE_ID: &str = "doctors-office";
 
 const DELEGATION_LABEL: &[u8] = b"AZD/1 delegation";
-const PRACTICE_URI: &str = "azd:practice:doctors-office";
 
 #[derive(Serialize)]
 struct DelegationTbs {
@@ -49,14 +48,17 @@ pub struct PatientCredential {
     pub member: Vec<u8>,
 }
 
-pub fn practice_credential(op_pk: &[u8]) -> Result<Vec<u8>, SessionError> {
+pub fn practice_credential(op_pk: &[u8], practice_id: &str) -> Result<Vec<u8>, SessionError> {
     if op_pk.len() != 32 {
         return Err(SessionError::new("operational key must be 32 bytes"));
     }
-    let (identity_der, issuing_der, identity_key) = certificate_chain()?;
+    if practice_id.trim().is_empty() {
+        return Err(SessionError::new("practice id is required"));
+    }
+    let (identity_der, issuing_der, identity_key) = certificate_chain(practice_id)?;
     let now = unix_now()?;
     let tbs = encode(&DelegationTbs {
-        practice: PRACTICE_ID.to_string(),
+        practice: practice_id.to_string(),
         op_pk: op_pk.to_vec(),
         not_before: now,
         not_after: now + 13 * 24 * 60 * 60,
@@ -68,7 +70,7 @@ pub fn practice_credential(op_pk: &[u8]) -> Result<Vec<u8>, SessionError> {
     let signature = identity_key.sign(&signed);
     encode(&PracticeCredential {
         role: "practice".to_string(),
-        practice: PRACTICE_ID.to_string(),
+        practice: practice_id.to_string(),
         chain: vec![ByteBuf::from(identity_der), ByteBuf::from(issuing_der)],
         delegation: Delegation {
             tbs,
@@ -77,7 +79,7 @@ pub fn practice_credential(op_pk: &[u8]) -> Result<Vec<u8>, SessionError> {
     })
 }
 
-fn certificate_chain() -> Result<(Vec<u8>, Vec<u8>, SigningKey), SessionError> {
+fn certificate_chain(practice_id: &str) -> Result<(Vec<u8>, Vec<u8>, SigningKey), SessionError> {
     let not_before = OffsetDateTime::now_utc();
     let not_after = not_before + Duration::days(90);
 
@@ -105,8 +107,8 @@ fn certificate_chain() -> Result<(Vec<u8>, Vec<u8>, SigningKey), SessionError> {
         .push(DnType::LocalityName, "Berlin");
     identity_params
         .distinguished_name
-        .push(DnType::CommonName, PRACTICE_ID);
-    let uri = SanType::URI(PRACTICE_URI.try_into().map_err(fail)?);
+        .push(DnType::CommonName, practice_id);
+    let uri = SanType::URI(format!("azd:practice:{practice_id}").try_into().map_err(fail)?);
     identity_params.subject_alt_names = vec![uri];
     let identity = identity_params
         .signed_by(&identity_key, &issuing, &issuing_key)

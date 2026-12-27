@@ -15,7 +15,7 @@
     "clean": "rm -rf node_modules",
     "build": "node -e \"process.exit(0)\"",
     "lint": "tsc --noEmit",
-    "test": "node -e \"process.exit(0)\""
+    "test": "node --experimental-strip-types src/relay.test.ts && cargo test --manifest-path mls/Cargo.toml --offline"
   },
   "dependencies": {
     "@app-zum-doc/message-layer-security-core": "workspace:*",

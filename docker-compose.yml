@@ -71,6 +71,34 @@ services:
     volumes:
       - portal-postgres:/var/lib/postgresql/data
 
+  portal-postgres-2:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: portal
+      POSTGRES_DB: portal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d portal"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - portal-postgres-2:/var/lib/postgresql/data
+
+  portal-postgres-3:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: portal
+      POSTGRES_DB: portal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d portal"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - portal-postgres-3:/var/lib/postgresql/data
+
   medical-product-search:
     build:
       context: ./services/medical-product-search
@@ -194,6 +222,126 @@ services:
     depends_on:
       - portal
 
+  portal-2:
+    build:
+      context: ./services
+      dockerfile: portal/Dockerfile
+    environment:
+      APP_ENV: development
+      PORTAL_ADDR: 0.0.0.0:7401
+      DIRECTORY_URL: http://directory:7402
+      PRACTICE_ID: doctors-office-keller
+      INBOX_KEY_PATH: /var/lib/portal/inbox.key
+      INBOX_KEY_STORE: /var/lib/portal/keys
+      INBOX_URL: http://inbox-server:7404
+      RELAY_ADDR: ee2e-message-relay:7400
+      RELAY_HTTP_URL: http://ee2e-message-relay:7405
+      DATABASE_URL: postgres://portal:portal@portal-postgres-2:5432/portal
+    volumes:
+      - portal-inbox-2:/var/lib/portal
+    ports:
+      - "7411:7401"
+    depends_on:
+      portal-postgres-2:
+        condition: service_healthy
+      portal-seed-2:
+        condition: service_completed_successfully
+      ee2e-message-relay:
+        condition: service_started
+      inbox-server:
+        condition: service_started
+      directory:
+        condition: service_started
+
+  portal-seed-2:
+    build:
+      context: .
+      dockerfile: examples/portal-seed/Dockerfile
+    environment:
+      DATABASE_URL: postgres://portal:portal@portal-postgres-2:5432/portal
+      SEED_PATH: /seed-2.json
+      INBOX_KEY_STORE: /var/lib/portal/keys
+    volumes:
+      - portal-inbox-2:/var/lib/portal
+    depends_on:
+      portal-postgres-2:
+        condition: service_healthy
+    restart: "no"
+
+  administration-2:
+    build:
+      context: .
+      dockerfile: apps/app-zum-doc-administration/Dockerfile
+    environment:
+      NEXT_PUBLIC_PORTAL_URL: http://127.0.0.1:7411
+      PORTAL_URL: http://portal-2:7401
+      PORT: "3002"
+      ADMINISTRATION_HOST: 0.0.0.0
+    ports:
+      - "3002:3002"
+    depends_on:
+      - portal-2
+
+  portal-3:
+    build:
+      context: ./services
+      dockerfile: portal/Dockerfile
+    environment:
+      APP_ENV: development
+      PORTAL_ADDR: 0.0.0.0:7401
+      DIRECTORY_URL: http://directory:7402
+      PRACTICE_ID: doctors-office-brandt
+      INBOX_KEY_PATH: /var/lib/portal/inbox.key
+      INBOX_KEY_STORE: /var/lib/portal/keys
+      INBOX_URL: http://inbox-server:7404
+      RELAY_ADDR: ee2e-message-relay:7400
+      RELAY_HTTP_URL: http://ee2e-message-relay:7405
+      DATABASE_URL: postgres://portal:portal@portal-postgres-3:5432/portal
+    volumes:
+      - portal-inbox-3:/var/lib/portal
+    ports:
+      - "7421:7401"
+    depends_on:
+      portal-postgres-3:
+        condition: service_healthy
+      portal-seed-3:
+        condition: service_completed_successfully
+      ee2e-message-relay:
+        condition: service_started
+      inbox-server:
+        condition: service_started
+      directory:
+        condition: service_started
+
+  portal-seed-3:
+    build:
+      context: .
+      dockerfile: examples/portal-seed/Dockerfile
+    environment:
+      DATABASE_URL: postgres://portal:portal@portal-postgres-3:5432/portal
+      SEED_PATH: /seed-3.json
+      INBOX_KEY_STORE: /var/lib/portal/keys
+    volumes:
+      - portal-inbox-3:/var/lib/portal
+    depends_on:
+      portal-postgres-3:
+        condition: service_healthy
+    restart: "no"
+
+  administration-3:
+    build:
+      context: .
+      dockerfile: apps/app-zum-doc-administration/Dockerfile
+    environment:
+      NEXT_PUBLIC_PORTAL_URL: http://127.0.0.1:7421
+      PORTAL_URL: http://portal-3:7401
+      PORT: "3003"
+      ADMINISTRATION_HOST: 0.0.0.0
+    ports:
+      - "3003:3003"
+    depends_on:
+      - portal-3
+
 volumes:
   medical-product-search-postgres:
   inbox-postgres:
@@ -201,3 +349,7 @@ volumes:
   directory-postgres:
   portal-postgres:
   portal-inbox:
+  portal-postgres-2:
+  portal-inbox-2:
+  portal-postgres-3:
+  portal-inbox-3:

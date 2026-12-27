@@ -25,10 +25,14 @@ struct AppState {
 
 struct Store {
     records: PortalRecords,
+    messages: crate::messages::MessageStore,
     raw: Value,
     inbox_key_id: String,
     inbox_public: [u8; 32],
     key_store: std::path::PathBuf,
+    portal_id: String,
+    processed_since_ack: u32,
+    last_ack_check: u128,
 }
 
 enum CallError {
@@ -43,6 +47,7 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let database_url = env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://portal:portal@127.0.0.1:5432/portal".to_string());
     let records = PortalRecords::connect(&database_url)?;
+    let messages = crate::messages::MessageStore::connect(&database_url)?;
     let key_store = crate::inbox_key_store_path()?;
     let inbox = crate::load_inbox_keys(&records, &key_store)?;
     let identity = crate::load_or_create_mls_identity(&key_store)?;
@@ -56,10 +61,14 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState {
         store: Arc::new(Mutex::new(Store {
             records,
+            messages,
             raw,
             inbox_key_id,
             inbox_public,
             key_store,
+            portal_id: hex_key(&crate::portal_id_from_public(identity.signer.public())),
+            processed_since_ack: 0,
+            last_ack_check: unix_millis(),
         })),
     };
     let watched = state.store.clone();
@@ -288,6 +297,12 @@ async fn run_relay_queue(
         if let Err(err) = collect_incoming(&store, &mut session, &relay, portal_id).await {
             eprintln!("portal incoming: {err}");
         }
+        if let Err(err) = send_due_acknowledgements(&store).await {
+            eprintln!("portal acknowledgement: {err}");
+        }
+        if let Err(err) = deliver_outgoing(&store, &mut session, &relay, portal_id).await {
+            eprintln!("portal outgoing: {err}");
+        }
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
 }
@@ -352,26 +367,61 @@ async fn deliver_outgoing(
 ) -> Result<(), String> {
     let jobs = {
         let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
-        locked.raw["outgoingRelay"].as_array().cloned().unwrap_or_default()
+        locked.messages.pending()?
     };
     for job in jobs {
-        let id = job["id"].as_str().unwrap_or("").to_string();
-        let body = job["body"].as_str().unwrap_or("").to_string();
-        let group = decode_hex(job["group"].as_str().unwrap_or("")).unwrap_or_default();
-        if id.is_empty() || group.len() != 16 {
+        let group = decode_hex(&job.group_id).unwrap_or_default();
+        if job.id.is_empty() || group.len() != 16 {
             continue;
         }
-        let sealed = match session.seal_text(&group, &body) {
-            Ok(sealed) => sealed,
-            Err(err) => {
-                eprintln!("portal seal: {err}");
-                continue;
+        let sealed = if job.message_type == "acknowledgement" {
+            let parsed: Value = serde_json::from_str(&job.payload).unwrap_or(Value::Null);
+            match session.seal_acknowledgement(
+                &group,
+                parsed["acknowledgedFrom"].as_i64().unwrap_or(0),
+                parsed["acknowledgedUntil"].as_i64().unwrap_or(0),
+                parsed["status"].as_str().unwrap_or("processed"),
+            ) {
+                Ok(sealed) => sealed,
+                Err(err) => {
+                    eprintln!("portal seal: {err}");
+                    continue;
+                }
+            }
+        } else {
+            match session.seal_text(&group, &job.payload) {
+                Ok(sealed) => sealed,
+                Err(err) => {
+                    eprintln!("portal seal: {err}");
+                    continue;
+                }
             }
         };
-        relay.post_message(&sealed.group, &portal_id, sealed.epoch, &sealed.message).await?;
-        let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
-        locked.remove_outgoing(&id);
-        locked.records.save(&locked.raw)?;
+        let posted = relay.post_message(&sealed.group, &portal_id, sealed.epoch, &sealed.message).await?;
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        let metadata = crate::messages::MetadataRow {
+            group_id: job.group_id.clone(),
+            sequence_number: posted.sequence_number,
+            epoch: posted.epoch as i64,
+            server_received_at: posted.server_received_at,
+            received_at: unix_millis() as i64,
+            send_at: job.created_at,
+            sender_id: hex_key(&posted.sender),
+            message_type: job.message_type.clone(),
+        };
+        if job.message_type == "acknowledgement" {
+            let parsed: Value = serde_json::from_str(&job.payload).unwrap_or(Value::Null);
+            locked.messages.save_acknowledgement(
+                &metadata,
+                parsed["acknowledgedFrom"].as_i64().unwrap_or(0),
+                parsed["acknowledgedUntil"].as_i64().unwrap_or(0),
+                &locked.portal_id,
+                parsed["status"].as_str().unwrap_or("processed"),
+            )?;
+        } else {
+            locked.messages.save_text(&metadata, &job.payload)?;
+        }
+        locked.messages.delete_pending(&job.id)?;
     }
     Ok(())
 }
@@ -384,26 +434,140 @@ async fn collect_incoming(
 ) -> Result<(), String> {
     let cursor = {
         let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
-        locked.raw["relayCursor"].as_i64().unwrap_or(0)
+        locked.messages.relay_cursor()?
     };
     let items = relay.messages(&portal_id, cursor).await?;
     if items.is_empty() {
         return Ok(());
     }
     let mut next = cursor;
-    let mut accepted = Vec::new();
     for item in items {
         next = item.id;
-        if let Ok(text) = session.read_text(&item.group, &item.message) {
-            accepted.push((hex_key(&item.group), text));
+        let group = hex_key(&item.group);
+        let sender = hex_key(&item.sender);
+        let received_at = unix_millis() as i64;
+        match session.read_application(&item.group, &item.message) {
+            Ok(ee2e_message_relay::ApplicationMessage::Text { text, send_at }) => {
+                let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+                locked.messages.save_text(
+                    &crate::messages::MetadataRow {
+                        group_id: group.clone(),
+                        sequence_number: item.sequence_number,
+                        epoch: item.epoch as i64,
+                        server_received_at: item.server_received_at,
+                        received_at,
+                        send_at: send_at as i64,
+                        sender_id: sender,
+                        message_type: "text".to_string(),
+                    },
+                    &text,
+                )?;
+                locked.note_incoming_preview(&group, &text);
+                locked.processed_since_ack = locked.processed_since_ack.saturating_add(1);
+                locked.records.save(&locked.raw)?;
+            }
+            Ok(ee2e_message_relay::ApplicationMessage::Acknowledgement {
+                acknowledged_from,
+                acknowledged_until,
+                status,
+                send_at,
+            }) => {
+                let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+                locked.messages.save_acknowledgement(
+                    &crate::messages::MetadataRow {
+                        group_id: group,
+                        sequence_number: item.sequence_number,
+                        epoch: item.epoch as i64,
+                        server_received_at: item.server_received_at,
+                        received_at,
+                        send_at: send_at as i64,
+                        sender_id: sender.clone(),
+                        message_type: "acknowledgement".to_string(),
+                    },
+                    acknowledged_from,
+                    acknowledged_until,
+                    &sender,
+                    &status,
+                )?;
+                locked.processed_since_ack = locked.processed_since_ack.saturating_add(1);
+            }
+            Err(err) => {
+                eprintln!("portal message: {err}");
+                let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+                locked.messages.save_failed(&crate::messages::MetadataRow {
+                    group_id: group,
+                    sequence_number: item.sequence_number,
+                    epoch: item.epoch as i64,
+                    server_received_at: item.server_received_at,
+                    received_at,
+                    send_at: received_at,
+                    sender_id: sender,
+                    message_type: "text".to_string(),
+                })?;
+                drop(locked);
+                let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+                locked.processed_since_ack = locked.processed_since_ack.saturating_add(1);
+            }
         }
     }
-    let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
-    for (group, text) in accepted {
-        locked.append_relay_text(&group, &text);
+    let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+    locked.messages.save_relay_cursor(next)?;
+    Ok(())
+}
+
+async fn send_due_acknowledgements(store: &Arc<Mutex<Store>>) -> Result<(), String> {
+    let due = {
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        let elapsed = unix_millis().saturating_sub(locked.last_ack_check);
+        locked.processed_since_ack >= 100 || elapsed >= 60_000
+    };
+    if !due {
+        return Ok(());
     }
-    locked.raw["relayCursor"] = json!(next);
-    locked.records.save(&locked.raw)?;
+    let groups = {
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked
+            .conversations()
+            .iter()
+            .filter_map(|conversation| conversation["id"].as_str().map(str::to_string))
+            .collect::<Vec<_>>()
+    };
+    for group_id in groups {
+        let range = {
+            let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+            let pending_ack = locked
+                .messages
+                .pending_for_group(&group_id)?
+                .iter()
+                .any(|row| row.message_type == "acknowledgement");
+            if pending_ack {
+                None
+            } else {
+                locked.messages.unacked_range(&group_id, &locked.portal_id)?
+            }
+        };
+        let Some((from, until, status)) = range else {
+            continue;
+        };
+        let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+        locked.messages.insert_pending(&crate::messages::OutgoingRow {
+            id: format!("{:020}-ack-{}", unix_millis(), group_id),
+            group_id,
+            message_type: "acknowledgement".to_string(),
+            payload: json!({
+                "acknowledgedFrom": from,
+                "acknowledgedUntil": until,
+                "status": status,
+            })
+            .to_string(),
+            cipher: String::new(),
+            created_at: unix_millis() as i64,
+            state: "pending".to_string(),
+        })?;
+    }
+    let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+    locked.processed_since_ack = 0;
+    locked.last_ack_check = unix_millis();
     Ok(())
 }
 
@@ -771,21 +935,6 @@ impl Store {
             }));
         let welcome = "Willkommen. Sie können jetzt Nachrichten senden.";
         let welcome_id = format!("practice-msg-{profile_id}-welcome");
-        self.raw["messages"][&conversation_id] = json!([{
-            "id": message_id,
-            "type": "text",
-            "direction": "incoming",
-            "status": "received",
-            "body": preview_text,
-            "time": time,
-        }, {
-            "id": welcome_id,
-            "type": "text",
-            "direction": "outgoing",
-            "status": "sent",
-            "body": welcome,
-            "time": time,
-        }]);
         if let Some(conversation) = self
             .raw["conversations"]
             .as_array_mut()
@@ -800,6 +949,27 @@ impl Store {
             });
             conversation["unreadCount"] = json!(1);
         }
+        let epoch = channel["epoch"].as_i64().unwrap_or(0);
+        let device = channel["device"].as_str().unwrap_or("").to_string();
+        let now = unix_millis() as i64;
+        let _ = self.messages.save_text(
+            &crate::messages::MetadataRow {
+                group_id: conversation_id.clone(),
+                sequence_number: 0,
+                epoch,
+                server_received_at: now,
+                received_at: now,
+                send_at: now,
+                sender_id: device.clone(),
+                message_type: "text".to_string(),
+            },
+            &preview_text,
+        );
+        let _ = self.messages.remember_members(
+            &conversation_id,
+            epoch,
+            &[self.portal_id.clone(), device],
+        );
         self.queue_outgoing(&conversation_id, welcome);
     }
 
@@ -1017,7 +1187,7 @@ impl Store {
     fn messages(&self, input: &Map<String, Value>) -> Result<Value, String> {
         let conversation_id = text(input, "conversationId");
         self.require_conversation(conversation_id)?;
-        Ok(self.raw["messages"][conversation_id].clone())
+        self.thread_messages(conversation_id)
     }
 
     fn mark_read(&mut self, conversation_id: &str) -> Result<Value, String> {
@@ -1028,6 +1198,7 @@ impl Store {
                 conversation["unreadCount"] = json!(0);
             }
         }
+        self.messages.mark_readable_read(conversation_id, &self.portal_id)?;
         Ok(Value::Array(self.conversations().clone()))
     }
 
@@ -1035,20 +1206,8 @@ impl Store {
         self.require_conversation(conversation_id)?;
         let id = format!("practice-msg-local-{}", unix_millis());
         let time = tagged_now();
-        let message = json!({
-            "id": id,
-            "type": "text",
-            "direction": "outgoing",
-            "status": "sent",
-            "body": body,
-            "time": time,
-        });
-        let messages = self.raw["messages"][conversation_id]
-            .as_array_mut()
-            .ok_or_else(|| "Unterhaltung nicht gefunden.".to_string())?;
-        messages.push(message.clone());
-        let sent = messages.clone();
         self.queue_outgoing(conversation_id, body);
+        let sent = self.thread_messages(conversation_id)?;
         let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
         for conversation in conversations {
             if conversation["id"].as_str() == Some(conversation_id) {
@@ -1062,7 +1221,7 @@ impl Store {
                 });
             }
         }
-        Ok(Value::Array(sent))
+        Ok(sent)
     }
 
     fn overview(&self, input: &Map<String, Value>) -> Result<Value, String> {
@@ -1280,16 +1439,47 @@ impl Store {
     }
 
     fn queue_outgoing(&mut self, conversation_id: &str, body: &str) {
-        if !self.raw.get("outgoingRelay").is_some_and(Value::is_array) {
-            self.raw["outgoingRelay"] = json!([]);
+        let id = format!("{:020}-{}", unix_millis(), conversation_id);
+        let _ = self.messages.insert_pending(&crate::messages::OutgoingRow {
+            id,
+            group_id: conversation_id.to_string(),
+            message_type: "text".to_string(),
+            payload: body.to_string(),
+            cipher: String::new(),
+            created_at: unix_millis() as i64,
+            state: "pending".to_string(),
+        });
+    }
+
+    fn thread_messages(&self, conversation_id: &str) -> Result<Value, String> {
+        let rows = self.messages.last_messages(conversation_id)?;
+        let pending = self.messages.pending_for_group(conversation_id)?;
+        if rows.is_empty() && pending.is_empty() {
+            if let Some(legacy) = self.raw["messages"][conversation_id].as_array() {
+                if !legacy.is_empty() {
+                    return Ok(Value::Array(legacy.clone()));
+                }
+            }
         }
-        let outbox = self.raw["outgoingRelay"].as_array_mut().expect("outgoing");
-        let id = format!("{:020}-{:04}", unix_millis(), outbox.len());
-        outbox.push(json!({
-            "id": id,
-            "group": conversation_id,
-            "body": body,
-        }));
+        let mut messages = Vec::new();
+        for row in rows {
+            if row.text.is_none() {
+                continue;
+            }
+            let status = match self.messages.group_status(conversation_id, row.metadata.epoch, row.metadata.sequence_number)? {
+                Some(status) if status == "read" => "read",
+                Some(status) if status == "processed" || status == "received" => "received",
+                _ if row.metadata.sender_id == self.portal_id => "sent",
+                _ => "received",
+            };
+            messages.push(crate::messages::chat_json(&row, &self.portal_id, status));
+        }
+        for pending in pending {
+            if pending.message_type != "acknowledgement" {
+                messages.push(crate::messages::pending_json(&pending));
+            }
+        }
+        Ok(Value::Array(messages))
     }
 
     fn replace_group_job(&mut self, request_id: &str, job: &Value) {
@@ -1328,26 +1518,9 @@ impl Store {
         }
     }
 
-    fn remove_outgoing(&mut self, id: &str) {
-        if let Some(outbox) = self.raw["outgoingRelay"].as_array_mut() {
-            outbox.retain(|item| item["id"].as_str() != Some(id));
-        }
-    }
-
-    fn append_relay_text(&mut self, group: &str, body: &str) {
-        let Some(messages) = self.raw["messages"][group].as_array_mut() else {
-            return;
-        };
+    fn note_incoming_preview(&mut self, group: &str, body: &str) {
         let id = format!("practice-msg-relay-{}", unix_millis());
         let time = tagged_now();
-        messages.push(json!({
-            "id": id,
-            "type": "text",
-            "direction": "incoming",
-            "status": "received",
-            "body": body,
-            "time": time,
-        }));
         let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
         for conversation in conversations {
             if conversation["id"].as_str() == Some(group) {
@@ -1374,33 +1547,35 @@ impl Store {
             .to_string();
         let key = crate::channel::decode_key(&key)?;
         let body = crate::channel::open_text(&key, cipher)?;
-        let id = format!("practice-msg-patient-{}", unix_millis());
-        let time = tagged_now();
-        let messages = self.raw["messages"][group]
-            .as_array_mut()
-            .ok_or_else(|| "Unterhaltung nicht gefunden.".to_string())?;
-        messages.push(json!({
-            "id": id,
-            "type": "text",
-            "direction": "incoming",
-            "status": "received",
-            "body": body,
-            "time": time,
-        }));
-        let conversations = self.raw["conversations"].as_array_mut().expect("conversations");
-        for conversation in conversations {
-            if conversation["id"].as_str() == Some(group) {
-                let unread = conversation["unreadCount"].as_u64().unwrap_or(0) + 1;
-                conversation["unreadCount"] = json!(unread);
-                conversation["lastMessage"] = json!({
-                    "id": id,
-                    "preview": body,
-                    "time": time,
-                    "direction": "incoming",
-                    "status": "received",
-                });
-            }
-        }
+        let now = unix_millis() as i64;
+        let sequence_number = self.messages.next_sequence(group)?;
+        let sender = self
+            .conversations()
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(group))
+            .and_then(|conversation| conversation["channel"]["device"].as_str())
+            .unwrap_or("")
+            .to_string();
+        let epoch = self
+            .conversations()
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(group))
+            .and_then(|conversation| conversation["channel"]["epoch"].as_i64())
+            .unwrap_or(0);
+        self.messages.save_text(
+            &crate::messages::MetadataRow {
+                group_id: group.to_string(),
+                sequence_number,
+                epoch,
+                server_received_at: now,
+                received_at: now,
+                send_at: now,
+                sender_id: sender,
+                message_type: "text".to_string(),
+            },
+            &body,
+        )?;
+        self.note_incoming_preview(group, &body);
         Ok(())
     }
 

@@ -21,7 +21,7 @@
     "prebuild:ios": "CI=1 expo prebuild --platform ios",
     "android:release": "cd android && ./gradlew assembleRelease bundleRelease",
     "build": "CI=1 expo export --platform web",
-    "test": "node -e \"process.exit(0)\""
+    "test": "node --experimental-strip-types lib/messages/storage.test.ts"
   },
   "dependencies": {
     "@app-zum-doc/core": "workspace:*",

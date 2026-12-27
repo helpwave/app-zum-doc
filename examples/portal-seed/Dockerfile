@@ -16,6 +16,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/examples/portal-seed/target/release/portal-seed /usr/local/bin/portal-seed
 COPY examples/portal-seed/seed.json /seed.json
+COPY examples/portal-seed/seed-2.json /seed-2.json
+COPY examples/portal-seed/seed-3.json /seed-3.json
 COPY examples/portal-seed/seed.sh /seed.sh
 RUN chmod +x /seed.sh
 ENV SEED_PATH=/seed.json

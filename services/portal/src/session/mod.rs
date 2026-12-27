@@ -8,7 +8,7 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use sha2::{Digest, Sha256};
-use ee2e_message_relay::{decode_note, encode_note};
+use ee2e_message_relay::{decode_application, encode_acknowledgement, encode_note, ApplicationMessage};
 use inbox_server::InboxEncryptedMessage;
 
 use crate::inbox_crypto::PairRequest;
@@ -74,7 +74,7 @@ impl PracticeSession {
         let provider = OpenMlsRustCrypto::default();
         signer.store(provider.storage()).map_err(fail)?;
         let portal_id = hash16(signer.public());
-        let credential = practice_credential(signer.public())?;
+        let credential = practice_credential(signer.public(), &practice_id)?;
         Ok(Self {
             provider,
             signer,
@@ -162,6 +162,13 @@ impl PracticeSession {
     }
 
     pub fn read_text(&mut self, group_id: &[u8], message: &[u8]) -> Result<String, SessionError> {
+        match self.read_application(group_id, message)? {
+            ApplicationMessage::Text { text, .. } => Ok(text),
+            ApplicationMessage::Acknowledgement { .. } => Err(SessionError::new("expected a text message")),
+        }
+    }
+
+    pub fn read_application(&mut self, group_id: &[u8], message: &[u8]) -> Result<ApplicationMessage, SessionError> {
         let Self {
             provider, groups, ..
         } = self;
@@ -169,11 +176,26 @@ impl PracticeSession {
             .get_mut(group_id)
             .ok_or_else(|| SessionError::new("unknown group"))?;
         let plain = decrypt_application(provider, group, message)?;
-        decode_note(&plain).map_err(SessionError::new)
+        decode_application(&plain).map_err(SessionError::new)
     }
 
     pub fn seal_text(&mut self, group_id: &[u8], text: &str) -> Result<Outgoing, SessionError> {
         let plain = encode_note(text).map_err(SessionError::new)?;
+        self.seal_plain(group_id, &plain)
+    }
+
+    pub fn seal_acknowledgement(
+        &mut self,
+        group_id: &[u8],
+        acknowledged_from: i64,
+        acknowledged_until: i64,
+        status: &str,
+    ) -> Result<Outgoing, SessionError> {
+        let plain = encode_acknowledgement(acknowledged_from, acknowledged_until, status).map_err(SessionError::new)?;
+        self.seal_plain(group_id, &plain)
+    }
+
+    fn seal_plain(&mut self, group_id: &[u8], plain: &[u8]) -> Result<Outgoing, SessionError> {
         let Self {
             provider,
             signer,
@@ -184,7 +206,7 @@ impl PracticeSession {
             .get_mut(group_id)
             .ok_or_else(|| SessionError::new("unknown group"))?;
         let epoch = group.epoch().as_u64();
-        let message = encrypt_application(provider, signer, group, &plain)?;
+        let message = encrypt_application(provider, signer, group, plain)?;
         Ok(Outgoing {
             group: group_id.to_vec(),
             epoch,

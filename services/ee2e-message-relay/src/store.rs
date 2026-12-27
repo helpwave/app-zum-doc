@@ -37,6 +37,9 @@ pub struct StoredMessage {
     pub id: i64,
     pub group_id: Vec<u8>,
     pub epoch: u64,
+    pub sender: Vec<u8>,
+    pub sequence_number: i64,
+    pub server_received_at: i64,
     pub message_cipher: Vec<u8>,
 }
 
@@ -94,6 +97,19 @@ struct NewMessage {
     sender: Vec<u8>,
     message_cipher: Vec<u8>,
     server_receive_date: DateTime<Utc>,
+    sequence_number: i64,
+}
+
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = relay_messages, check_for_backend(diesel::pg::Pg))]
+struct MessageRow {
+    id: i64,
+    group_id: Vec<u8>,
+    epoch: i64,
+    sender: Vec<u8>,
+    message_cipher: Vec<u8>,
+    server_receive_date: DateTime<Utc>,
+    sequence_number: i64,
 }
 
 impl RelayStore {
@@ -232,20 +248,38 @@ impl RelayStore {
         .map_err(db_err)
     }
 
-    pub fn save_message(&self, group_id: &[u8], epoch: u64, sender: &[u8], message_cipher: &[u8]) -> Result<(), StoreError> {
-        let epoch = i64::try_from(epoch).map_err(|_| StoreError::new("epoch is too large"))?;
-        let row = NewMessage {
-            group_id: group_id.to_vec(),
-            epoch,
-            sender: sender.to_vec(),
-            message_cipher: message_cipher.to_vec(),
-            server_receive_date: Utc::now(),
-        };
+    pub fn save_message(&self, group_id: &[u8], epoch: u64, sender: &[u8], message_cipher: &[u8]) -> Result<StoredMessage, StoreError> {
+        let epoch_value = i64::try_from(epoch).map_err(|_| StoreError::new("epoch is too large"))?;
         let mut connection = self.connection()?;
-        diesel::insert_into(relay_messages::table)
-            .values(&row)
-            .execute(&mut connection)
-            .map(|_| ())
+        connection
+            .transaction::<StoredMessage, diesel::result::Error, _>(|connection| {
+                diesel::sql_query("SELECT group_id FROM relay_groups WHERE group_id = $1 FOR UPDATE")
+                    .bind::<diesel::sql_types::Bytea, _>(group_id)
+                    .execute(connection)?;
+                #[derive(QueryableByName)]
+                struct NextSequence {
+                    #[diesel(sql_type = diesel::sql_types::BigInt)]
+                    next: i64,
+                }
+                let next = diesel::sql_query(
+                    "SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM relay_messages WHERE group_id = $1",
+                )
+                .bind::<diesel::sql_types::Bytea, _>(group_id)
+                .get_result::<NextSequence>(connection)?;
+                let row = NewMessage {
+                    group_id: group_id.to_vec(),
+                    epoch: epoch_value,
+                    sender: sender.to_vec(),
+                    message_cipher: message_cipher.to_vec(),
+                    server_receive_date: Utc::now(),
+                    sequence_number: next.next,
+                };
+                let stored = diesel::insert_into(relay_messages::table)
+                    .values(&row)
+                    .returning(MessageRow::as_returning())
+                    .get_result::<MessageRow>(connection)?;
+                Ok(stored_message(stored))
+            })
             .map_err(db_err)
     }
 
@@ -259,12 +293,18 @@ impl RelayStore {
             #[diesel(sql_type = diesel::sql_types::BigInt)]
             epoch: i64,
             #[diesel(sql_type = diesel::sql_types::Bytea)]
+            sender: Vec<u8>,
+            #[diesel(sql_type = diesel::sql_types::BigInt)]
+            sequence_number: i64,
+            #[diesel(sql_type = diesel::sql_types::Timestamptz)]
+            server_receive_date: DateTime<Utc>,
+            #[diesel(sql_type = diesel::sql_types::Bytea)]
             message_cipher: Vec<u8>,
         }
 
         let mut connection = self.connection()?;
         let rows = diesel::sql_query(
-            "SELECT m.id, m.group_id, m.epoch, m.message_cipher
+            "SELECT m.id, m.group_id, m.epoch, m.sender, m.sequence_number, m.server_receive_date, m.message_cipher
              FROM relay_messages m
              WHERE m.id > $1
                AND (
@@ -284,6 +324,9 @@ impl RelayStore {
                 id: row.id,
                 group_id: row.group_id,
                 epoch: u64::try_from(row.epoch).unwrap_or(0),
+                sender: row.sender,
+                sequence_number: row.sequence_number,
+                server_received_at: row.server_receive_date.timestamp_millis(),
                 message_cipher: row.message_cipher,
             })
             .collect())
@@ -446,6 +489,18 @@ fn wait_for_connection(pool: &DbPool) -> Result<(), StoreError> {
     }
 }
 
+fn stored_message(row: MessageRow) -> StoredMessage {
+    StoredMessage {
+        id: row.id,
+        group_id: row.group_id,
+        epoch: u64::try_from(row.epoch).unwrap_or(0),
+        sender: row.sender,
+        sequence_number: row.sequence_number,
+        server_received_at: row.server_receive_date.timestamp_millis(),
+        message_cipher: row.message_cipher,
+    }
+}
+
 fn db_err(error: impl std::fmt::Display) -> StoreError {
     eprintln!("ee2e message relay database: {error}");
     StoreError::new("relay is unavailable")
@@ -465,7 +520,10 @@ mod tests {
         let owner = vec![1u8; 16];
         let member = vec![2u8; 16];
         store.save_group(&group_id, 3, &owner, &[member.clone()]).unwrap();
-        store.save_message(&group_id, 3, &owner, b"cipher").unwrap();
+        let saved = store.save_message(&group_id, 3, &owner, b"cipher").unwrap();
+        assert_eq!(saved.sequence_number, 1);
+        let second = store.save_message(&group_id, 3, &owner, b"cipher-2").unwrap();
+        assert_eq!(second.sequence_number, 2);
         let groups = store.load_groups().unwrap();
         let group = groups.iter().find(|group| group.group_id == group_id).unwrap();
         assert_eq!(group.epoch, 3);

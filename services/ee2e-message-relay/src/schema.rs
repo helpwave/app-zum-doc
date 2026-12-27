@@ -30,5 +30,6 @@ diesel::table! {
         sender -> Bytea,
         message_cipher -> Bytea,
         server_receive_date -> Timestamptz,
+        sequence_number -> Int8,
     }
 }

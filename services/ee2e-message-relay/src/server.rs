@@ -3,6 +3,7 @@ use std::io;
 use std::sync::Arc;
 
 use rand::RngCore;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Mutex};
 
@@ -213,29 +214,38 @@ async fn forward(
     msg: Vec<u8>,
     check_member: bool,
 ) -> Frame {
+    match forward_saved(hub, store, sender, group_id, epoch, msg, check_member).await {
+        Ok(_) => Frame::Ack,
+        Err(code) => Frame::Err {
+            code: code.to_string(),
+        },
+    }
+}
+
+async fn forward_saved(
+    hub: &Mutex<Hub>,
+    store: &RelayStore,
+    sender: &[u8],
+    group_id: &[u8],
+    epoch: u64,
+    msg: Vec<u8>,
+    check_member: bool,
+) -> Result<crate::store::StoredMessage, &'static str> {
     if msg.is_empty() || msg.len() > 262_144 {
-        return Frame::Err {
-            code: "malformed".to_string(),
-        };
+        return Err("malformed");
     }
     let targets = {
         let hub = hub.lock().await;
         let Some(group) = hub.groups.get(group_id) else {
-            return Frame::Err {
-                code: "not_found".to_string(),
-            };
+            return Err("not_found");
         };
         if group.epoch != epoch {
-            return Frame::Err {
-                code: "stale_epoch".to_string(),
-            };
+            return Err("stale_epoch");
         }
         let is_owner = sender == group.owner.as_slice();
         let is_member = group.members.iter().any(|member| member.as_slice() == sender);
         if check_member && !is_owner && !is_member {
-            return Frame::Err {
-                code: "not_member".to_string(),
-            };
+            return Err("not_member");
         }
         let mut targets = Vec::new();
         if !is_owner {
@@ -259,20 +269,22 @@ async fn forward(
         let msg = msg.clone();
         tokio::task::spawn_blocking(move || store.save_message(&group_id, epoch, &sender, &msg)).await
     };
-    if !matches!(saved, Ok(Ok(()))) {
-        return Frame::Err {
-            code: "unavailable".to_string(),
-        };
-    }
+    let Ok(Ok(stored)) = saved else {
+        return Err("unavailable");
+    };
     for target in targets {
         let _ = target
             .send(Frame::Item {
                 group: group_id.to_vec(),
                 msg: msg.clone(),
+                epoch: stored.epoch,
+                sequence_number: stored.sequence_number,
+                sender: stored.sender.clone(),
+                server_received_at: stored.server_received_at,
             })
             .await;
     }
-    Frame::Ack
+    Ok(stored)
 }
 
 impl Runtime {
@@ -405,14 +417,13 @@ impl Runtime {
         group: Vec<u8>,
         epoch: u64,
         message: Vec<u8>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<crate::store::StoredMessage, &'static str> {
         if sender.len() != 16 {
             return Err("malformed");
         }
-        match forward(&self.hub, &self.store, &sender, &group, epoch, message, false).await {
-            Frame::Ack => Ok(()),
-            Frame::Err { code } => Err(code_static(&code)),
-            _ => Err("unavailable"),
+        match forward_saved(&self.hub, &self.store, &sender, &group, epoch, message, false).await {
+            Ok(stored) => Ok(stored),
+            Err(code) => Err(code),
         }
     }
 
@@ -453,11 +464,14 @@ impl Runtime {
         }
     }
 
-    pub(crate) async fn subscribe(&self, socket: TcpStream, device: Vec<u8>) -> io::Result<()> {
+    pub(crate) async fn subscribe<S>(&self, socket: S, device: Vec<u8>) -> io::Result<()>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         if device.len() != 16 {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "malformed"));
         }
-        let (mut read, mut write) = socket.into_split();
+        let (mut read, mut write) = tokio::io::split(socket);
         let (write_tx, mut write_rx) = mpsc::channel::<Frame>(64);
         tokio::spawn(async move {
             while let Some(frame) = write_rx.recv().await {
@@ -515,12 +529,3 @@ impl Runtime {
     }
 }
 
-fn code_static(code: &str) -> &'static str {
-    match code {
-        "malformed" => "malformed",
-        "not_found" => "not_found",
-        "stale_epoch" => "stale_epoch",
-        "not_member" => "not_member",
-        _ => "unavailable",
-    }
-}

@@ -6,6 +6,10 @@ if (!config.resolver.assetExts.includes("wasm")) {
   config.resolver.assetExts.push("wasm")
 }
 
+if (!config.resolver.platforms.includes("web")) {
+  config.resolver.platforms.push("web")
+}
+
 const enhanceMiddleware = config.server.enhanceMiddleware
 config.server.enhanceMiddleware = (middleware, metroServer) => {
   const enhancedMiddleware = enhanceMiddleware

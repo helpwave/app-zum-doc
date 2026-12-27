@@ -6,7 +6,8 @@ import { ChatMessageItem } from "@/components/chat-message-item"
 import { Composer } from "@/components/composer"
 import { QueryState } from "@/components/query-state"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
-import { useOfficeConversations, useOfficeMessages, useSendOfficeMessage } from "@/hooks/useOfficeChat"
+import { useConversationList } from "@/hooks/useConversationList"
+import { useGroupChat } from "@/hooks/useGroupChat"
 import { useKeyBoard } from "@/hooks/useKeyBoardIsVisible"
 import {
   ChatMessageList,
@@ -15,6 +16,7 @@ import {
 } from "@helpwave/hightide-native/components"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { ChevronLeft, Phone } from "lucide-react-native"
+import { useState } from "react"
 import { KeyboardAvoidingView, Platform, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAppTranslation } from "../../hooks/useAppTranslation"
@@ -26,22 +28,17 @@ export default function ChatThreadScreen() {
   const conversationId = typeof id === "string" ? id : ""
   const insets = useSafeAreaInsets()
   const router = useRouter()
-
-  const officeConversations = useOfficeConversations()
-  const officeMessages = useOfficeMessages(conversationId.length > 0 ? conversationId : null)
-  const sendOfficeMessage = useSendOfficeMessage()
-
-  const isPending = officeMessages.isPending
-  const isError = officeMessages.isError
-  const error = officeMessages.error
-  const messages = officeMessages.data ?? []
+  const [isSending, setIsSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const conversationList = useConversationList()
+  const groupChat = useGroupChat(conversationId)
 
   const refetch = () => {
-    void officeMessages.refetch()
-    void officeConversations.refetch()
+    void groupChat.reload()
+    void conversationList.reload()
   }
 
-  const user = officeConversations.data?.find((item) => item.id === conversationId)?.user
+  const user = conversationList.conversations.find((item) => item.id === conversationId)?.user
   const { isVisible: isKeyboardVisible } = useKeyBoard()
 
   return (
@@ -89,14 +86,14 @@ export default function ChatThreadScreen() {
       </View>
 
       <QueryState
-        isPending={isPending}
-        isError={isError}
-        error={error}
+        isPending={groupChat.isPending}
+        isError={groupChat.isError}
+        error={groupChat.error}
         onRetry={refetch}
         loadingLabel={t("loadingMessages")}
       >
         <ChatMessageList style={{ flex: 1 }}>
-          {messages.map((item) => (
+          {groupChat.messages.map((item) => (
             <ChatMessageItem
               key={item.id}
               message={item}
@@ -106,14 +103,20 @@ export default function ChatThreadScreen() {
         <Composer
           placeholder={t("messagePlaceholder")}
           onSend={(text) => {
-            sendOfficeMessage.mutate({ group: conversationId, text })
+            setIsSending(true)
+            setSendError(null)
+            void groupChat.send(text).then(
+              () => {
+                setIsSending(false)
+              },
+              (caught: unknown) => {
+                setIsSending(false)
+                setSendError(caught instanceof Error ? caught.message : t("errorUnknown"))
+              },
+            )
           }}
-          isSending={sendOfficeMessage.isPending}
-          errorMessage={
-            sendOfficeMessage.isError
-              ? (sendOfficeMessage.error?.message ?? t("errorUnknown"))
-              : null
-          }
+          isSending={isSending}
+          errorMessage={sendError}
           style={{paddingBottom: isKeyboardVisible ? theme.padding.xl : insets.bottom + theme.padding.md }}
         />
       </QueryState>

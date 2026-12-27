@@ -11,7 +11,7 @@ import {
   isRecentCommunicationRequest,
   latestCommunicationRequest,
 } from "@/lib/database/communication-requests"
-import { practiceGroupId, requestCommunicationPermission } from "@/lib/mls/office"
+import { practiceGroupId, requestCommunicationPermission } from "@/lib/mls/message-manager"
 import { hrefForRequest } from "@/lib/request-routes"
 import { Snackbar } from "@/components/snackbar"
 import { useAppTranslation } from "@/hooks/useAppTranslation"

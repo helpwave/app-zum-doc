@@ -19,6 +19,14 @@ async function openAppDatabase(): Promise<AppDatabase> {
   if (Platform.OS === "ios" || Platform.OS === "android") {
     await sqlite.execAsync(`PRAGMA key = '${password}'`)
   }
+  const outgoingColumns = await sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(outgoing_messages)")
+  if (outgoingColumns.length > 0 && !outgoingColumns.some((column) => column.name === "group_id")) {
+    await sqlite.execAsync("DROP TABLE outgoing_messages")
+  }
+  const metadataColumns = await sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(messages_metadata)")
+  if (metadataColumns.some((column) => column.name === "status")) {
+    await sqlite.execAsync("ALTER TABLE messages_metadata DROP COLUMN status")
+  }
   await sqlite.execAsync(`
     CREATE TABLE IF NOT EXISTS stored_records (
       key TEXT PRIMARY KEY NOT NULL,
@@ -58,8 +66,77 @@ async function openAppDatabase(): Promise<AppDatabase> {
     CREATE TABLE IF NOT EXISTS outgoing_messages (
       id TEXT PRIMARY KEY NOT NULL,
       conversation_id TEXT NOT NULL,
+      group_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      payload TEXT NOT NULL,
       cipher TEXT NOT NULL,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      state TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS messages_metadata (
+      group_id TEXT NOT NULL,
+      sequence_number INTEGER NOT NULL,
+      epoch INTEGER NOT NULL,
+      server_received_at INTEGER NOT NULL,
+      received_at INTEGER NOT NULL,
+      send_at INTEGER NOT NULL,
+      sender_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      PRIMARY KEY (group_id, sequence_number)
+    );
+    CREATE TABLE IF NOT EXISTS acknowledgement_messages (
+      group_id TEXT NOT NULL,
+      sequence_number INTEGER NOT NULL,
+      acknowledged_from INTEGER NOT NULL,
+      acknowledged_until INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      PRIMARY KEY (group_id, sequence_number)
+    );
+    CREATE TABLE IF NOT EXISTS text_messages (
+      group_id TEXT NOT NULL,
+      sequence_number INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (group_id, sequence_number)
+    );
+    CREATE TABLE IF NOT EXISTS file_messages (
+      group_id TEXT NOT NULL,
+      sequence_number INTEGER NOT NULL,
+      location TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      PRIMARY KEY (group_id, sequence_number)
+    );
+    CREATE TABLE IF NOT EXISTS image_messages (
+      group_id TEXT NOT NULL,
+      sequence_number INTEGER NOT NULL,
+      location TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      PRIMARY KEY (group_id, sequence_number)
+    );
+    CREATE TABLE IF NOT EXISTS group_members (
+      group_id TEXT NOT NULL,
+      epoch INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      PRIMARY KEY (group_id, epoch, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS member_acknowledgements (
+      group_id TEXT NOT NULL,
+      epoch INTEGER NOT NULL,
+      member_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      acknowledged_from INTEGER NOT NULL,
+      acknowledged_until INTEGER NOT NULL,
+      PRIMARY KEY (group_id, epoch, member_id)
+    );
+    CREATE TABLE IF NOT EXISTS group_acknowledgements (
+      group_id TEXT NOT NULL,
+      epoch INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      acknowledged_from INTEGER NOT NULL,
+      acknowledged_until INTEGER NOT NULL,
+      PRIMARY KEY (group_id, epoch)
     )
   `)
   return drizzle(sqlite, { schema })

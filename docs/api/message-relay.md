@@ -16,15 +16,15 @@ An error body is `{ "error": code }`. `malformed` is 400, `not_found` is 404, `s
 | POST | Public | `/groups/{group}/members` | Adds one member to a known group. When `epoch` is present, it replaces the group epoch. | `GroupMember` | `Ok` |
 | DELETE | Public | `/groups/{group}/members` | Removes one member from a known group. | `GroupMember` | `Ok` |
 | POST | Public | `/groups/{group}/welcomes` | Stores one welcome for a device in a known group. If that device is subscribed, the welcome is also written on that socket. The stored welcome stays until the device deletes it. | `WelcomeCreate` | `Ok` |
-| POST | Public | `/groups/{group}/message` | Stores a ciphertext for a known group and fans it out to the connected owner and members. The epoch must match the group. Any caller may post. Membership is not checked. | `GroupMessage` | `Ok` |
+| POST | Public | `/groups/{group}/message` | Stores a ciphertext for a known group, assigns the next per-group sequence number, and fans it out to the connected owner and members. The epoch must match the group. Any caller may post. Membership is not checked. | `GroupMessage` | `PostedMessage` |
 | GET | Public | `/devices/{device}/welcomes` | Returns welcomes stored for that device. | — | `DeviceWelcomes` |
 | DELETE | Public | `/devices/{device}/welcomes/{group}` | Removes the stored welcome for that device and group. | — | `Ok` |
 | GET | Public | `/devices/{device}/messages` | Returns stored ciphertext for groups that include that device as a member or as the owner. `after` is a message id. The page holds at most 200 items, ordered by id. | — | `DeviceMessages` |
-| GET | Public | `/devices/{device}/messages/subscribe` | Takes over the connection. After `200` and `Content-Type: application/octet-stream`, the socket is the framed stream below. | — | `RelayFrames` |
+| GET | Public | `/devices/{device}/messages/subscribe` | Takes over the connection. A plain GET answers `200` and `Content-Type: application/octet-stream`, then the socket is the framed stream below. A WebSocket upgrade on the same path answers `101` and then carries those frames in binary messages. | — | `RelayFrames` |
 
 ## Subscribe socket
 
-The response headers end the HTTP request. The rest of the socket uses the same length-prefixed JSON frames as the TCP listener.
+The response headers end the HTTP request. The rest of the socket uses the same length-prefixed JSON frames as the TCP listener. Native clients open this path with a TCP socket. Browser clients open it as a WebSocket and send each length-prefixed frame as one binary message.
 
 The server writes each stored welcome as a `Grant` and leaves it stored. Later welcomes and messages for that device arrive as `Grant` and `Item` frames while the socket stays open. The client may write `Message` frames for this device. Those frames still require the sender to be the group owner or a member, and the epoch must match. When the socket closes, the device is offline. Welcomes stay stored until `DELETE /devices/{device}/welcomes/{group}`.
 
@@ -50,6 +50,10 @@ The server pushes `Item` and `Grant`. It answers a request with `Ack` or `Err`.
 ### Ok
 
 `ok` is `true`.
+
+### PostedMessage
+
+`ok` is `true`. `sequenceNumber` is the per-group sequence, starting at 1. `epoch` is the epoch stored with the ciphertext. `sender` is 32 hex characters. `serverReceivedAt` is the relay receive time in unix milliseconds.
 
 ### GroupCreate
 
@@ -85,7 +89,7 @@ The server pushes `Item` and `Grant`. It answers a request with `Ack` or `Err`.
 
 ### DeviceMessage
 
-`id` is the cursor. `group` is 32 hex characters. `epoch` is the epoch stored with the ciphertext. `message` is standard base64.
+`id` is the global pull cursor. `group` is 32 hex characters. `epoch` is the epoch stored with the ciphertext. `sequenceNumber` is the per-group sequence. `sender` is 32 hex characters. `serverReceivedAt` is the relay receive time in unix milliseconds. `message` is standard base64.
 
 ### RelayFrames
 
@@ -109,7 +113,7 @@ Length-prefixed JSON. Each frame is a `u32` big-endian length followed by one JS
 
 ### Item
 
-`t` is `item`. `group` is 16 bytes. `msg` is the ciphertext. The relay pushes this to connected peers. It is not a request.
+`t` is `item`. `group` is 16 bytes. `msg` is the ciphertext. `epoch` is the epoch stored with the ciphertext. `sequence_number` is the per-group sequence. `sender` is 16 bytes. `server_received_at` is the relay receive time in unix milliseconds. The relay pushes this to connected peers. It is not a request.
 
 ### Ack
 

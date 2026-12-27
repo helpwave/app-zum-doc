@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS portal_runtime;
+DROP TABLE IF EXISTS outgoing_messages;
+DROP TABLE IF EXISTS group_acknowledgements;
+DROP TABLE IF EXISTS member_acknowledgements;
+DROP TABLE IF EXISTS group_members;
+DROP TABLE IF EXISTS image_messages;
+DROP TABLE IF EXISTS file_messages;
+DROP TABLE IF EXISTS text_messages;
+DROP TABLE IF EXISTS acknowledgement_messages;
+DROP TABLE IF EXISTS messages_metadata;

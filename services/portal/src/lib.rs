@@ -7,13 +7,15 @@ mod inbox_crypto;
 mod directory;
 mod inbox_key;
 mod mls_key;
+mod messages;
 mod records;
 mod relay_http;
 mod schema;
 mod session;
 
 pub use inbox_client::InboxClient;
+pub use messages::MessageStore;
 pub use records::PortalRecords;
 pub use inbox_key::{inbox_key_store_path, install_inbox_key, load_inbox_keys, required_practice_id, rotate_inbox_key, InboxKeys};
-pub use mls_key::load_or_create_mls_identity;
+pub use mls_key::{load_or_create_mls_identity, portal_id_from_public};
 pub use session::*;
