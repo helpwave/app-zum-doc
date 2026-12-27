@@ -9,7 +9,18 @@ use serde_json::json;
 pub struct RelayItem {
     pub id: i64,
     pub group: Vec<u8>,
+    pub epoch: u64,
+    pub sequence_number: i64,
+    pub sender: Vec<u8>,
+    pub server_received_at: i64,
     pub message: Vec<u8>,
+}
+
+pub struct PostedMessage {
+    pub sequence_number: i64,
+    pub epoch: u64,
+    pub sender: Vec<u8>,
+    pub server_received_at: i64,
 }
 
 pub struct RelayHttp {
@@ -77,7 +88,7 @@ impl RelayHttp {
         accepted(response).await
     }
 
-    pub async fn post_message(&self, group: &[u8], sender: &[u8], epoch: u64, message: &[u8]) -> Result<(), String> {
+    pub async fn post_message(&self, group: &[u8], sender: &[u8], epoch: u64, message: &[u8]) -> Result<PostedMessage, String> {
         let response = self
             .client
             .post(format!("{}/groups/{}/message", self.base, hex_key(group)))
@@ -89,7 +100,16 @@ impl RelayHttp {
             .send()
             .await
             .map_err(|err| err.to_string())?;
-        accepted(response).await
+        if !response.status().is_success() {
+            return Err(format!("relay returned {}", response.status()));
+        }
+        let body: PostedBody = response.json().await.map_err(|err| err.to_string())?;
+        Ok(PostedMessage {
+            sequence_number: body.sequence_number,
+            epoch: body.epoch,
+            sender: decode_hex(&body.sender).unwrap_or_else(|| sender.to_vec()),
+            server_received_at: body.server_received_at,
+        })
     }
 
     pub async fn messages(&self, device: &[u8], after: i64) -> Result<Vec<RelayItem>, String> {
@@ -112,6 +132,10 @@ impl RelayHttp {
             items.push(RelayItem {
                 id: item.id,
                 group,
+                epoch: item.epoch,
+                sequence_number: item.sequence_number,
+                sender: decode_hex(&item.sender).unwrap_or_default(),
+                server_received_at: item.server_received_at,
                 message,
             });
         }
@@ -130,10 +154,24 @@ struct MessageList {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MessageItem {
     id: i64,
     group: String,
+    epoch: u64,
+    sequence_number: i64,
+    sender: String,
+    server_received_at: i64,
     message: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PostedBody {
+    sequence_number: i64,
+    epoch: u64,
+    sender: String,
+    server_received_at: i64,
 }
 
 async fn accepted(response: reqwest::Response) -> Result<(), String> {

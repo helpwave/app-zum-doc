@@ -1,5 +1,4 @@
-import assert from "node:assert/strict"
-import { inboxEncryptedMessageFromJson, inboxEncryptedMessageToJson } from "./index.ts"
+import { inboxEncryptedMessageFromJson, inboxEncryptedMessageToJson } from "./index"
 
 const message = {
   version: 1,
@@ -11,9 +10,19 @@ const message = {
   cipherText: Uint8Array.from({ length: 20 }, (_, index) => index + 1),
 }
 
-const json = inboxEncryptedMessageToJson(message)
-const restored = inboxEncryptedMessageFromJson(json)
-assert.deepEqual(restored.encryption.encapsulatedKey, message.encryption.encapsulatedKey)
-assert.deepEqual(restored.cipherText, message.cipherText)
-assert.equal(json.encryption.encapsulatedKey, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
-assert.throws(() => inboxEncryptedMessageFromJson({ ...json, version: 2 }))
+describe("inbox encrypted message codec", () => {
+  it("round-trips encrypted messages through JSON", () => {
+    const json = inboxEncryptedMessageToJson(message)
+    const restored = inboxEncryptedMessageFromJson(json)
+
+    expect(restored.encryption.encapsulatedKey).toEqual(message.encryption.encapsulatedKey)
+    expect(restored.cipherText).toEqual(message.cipherText)
+    expect(json.encryption.encapsulatedKey).toBe("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+  })
+
+  it("rejects unsupported versions", () => {
+    const json = inboxEncryptedMessageToJson(message)
+
+    expect(() => inboxEncryptedMessageFromJson({ ...json, version: 2 })).toThrow()
+  })
+})

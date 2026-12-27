@@ -2,7 +2,7 @@
   "name": "@app-zum-doc/message-layer-security-core",
   "version": "0.1.0",
   "private": true,
-  "description": "Message layer security types, frames, and office state",
+  "description": "Message layer security types, frames, storage, and relay interfaces",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
@@ -15,9 +15,12 @@
     "clean": "rm -rf node_modules",
     "build": "node -e \"process.exit(0)\"",
     "lint": "tsc --noEmit",
-    "test": "node -e \"process.exit(0)\""
+    "test": "jest --passWithNoTests"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.16",
     "typescript": "~5.9.2"
   }
 }

@@ -15,7 +15,7 @@
     "clean": "rm -rf node_modules",
     "build": "node -e \"process.exit(0)\"",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types src/hpke.test.ts"
+    "test": "jest"
   },
   "dependencies": {
     "@app-zum-doc/inbox-core": "workspace:*"
@@ -24,7 +24,10 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.16",
     "typescript": "~5.9.2"
   }
 }

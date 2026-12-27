@@ -122,7 +122,18 @@ async fn handle(mut socket: TcpStream, runtime: Runtime) -> io::Result<()> {
                 Err(_) => return write_error(&mut socket, 400, "malformed").await,
             };
             return match runtime.post_message(sender, group, parsed.epoch, message).await {
-                Ok(()) => write_json(&mut socket, 200, &json!({ "ok": true })).await,
+                Ok(stored) => write_json(
+                    &mut socket,
+                    200,
+                    &json!({
+                        "ok": true,
+                        "sequenceNumber": stored.sequence_number,
+                        "epoch": stored.epoch,
+                        "sender": encode_hex(&stored.sender),
+                        "serverReceivedAt": stored.server_received_at,
+                    }),
+                )
+                .await,
                 Err(code) => write_error(&mut socket, status_of(code), code).await,
             };
         }
@@ -155,6 +166,13 @@ async fn handle(mut socket: TcpStream, runtime: Runtime) -> io::Result<()> {
                 Some(device) => device,
                 None => return write_error(&mut socket, 400, "malformed").await,
             };
+            if request.websocket {
+                let Some(key) = request.websocket_key.as_deref() else {
+                    return write_error(&mut socket, 400, "malformed").await;
+                };
+                let stream = crate::websocket::accept(socket, key).await?;
+                return runtime.subscribe(stream, device).await;
+            }
             write_raw(
                 &mut socket,
                 b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\r\n",
@@ -192,6 +210,8 @@ struct RequestLine {
     path: String,
     query: String,
     length: usize,
+    websocket: bool,
+    websocket_key: Option<String>,
 }
 
 fn parse_request(header: &str) -> Option<RequestLine> {
@@ -207,12 +227,28 @@ fn parse_request(header: &str) -> Option<RequestLine> {
         return None;
     }
     let mut length = 0usize;
+    let mut upgrade = false;
+    let mut connection_upgrade = false;
+    let mut websocket_key = None;
     for line in rest.split("\r\n") {
         let Some((name, value)) = line.split_once(':') else {
             continue;
         };
         if name.eq_ignore_ascii_case("content-length") {
             length = value.trim().parse().ok()?;
+        }
+        if name.eq_ignore_ascii_case("upgrade") && value.trim().eq_ignore_ascii_case("websocket") {
+            upgrade = true;
+        }
+        if name.eq_ignore_ascii_case("connection")
+            && value
+                .split(',')
+                .any(|part| part.trim().eq_ignore_ascii_case("upgrade"))
+        {
+            connection_upgrade = true;
+        }
+        if name.eq_ignore_ascii_case("sec-websocket-key") {
+            websocket_key = Some(value.trim().to_string());
         }
     }
     if length > 1_048_576 {
@@ -223,6 +259,8 @@ fn parse_request(header: &str) -> Option<RequestLine> {
         path: path.to_string(),
         query: query.to_string(),
         length,
+        websocket: upgrade && connection_upgrade,
+        websocket_key,
     })
 }
 
@@ -259,6 +297,9 @@ fn message_items(messages: &[StoredMessage]) -> Vec<Value> {
                 "id": message.id,
                 "group": encode_hex(&message.group_id),
                 "epoch": message.epoch,
+                "sequenceNumber": message.sequence_number,
+                "sender": encode_hex(&message.sender),
+                "serverReceivedAt": message.server_received_at,
                 "message": STANDARD.encode(&message.message_cipher),
             })
         })

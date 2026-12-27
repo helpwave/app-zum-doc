@@ -76,3 +76,105 @@ diesel::table! {
         body -> Jsonb,
     }
 }
+
+diesel::table! {
+    messages_metadata (group_id, sequence_number) {
+        group_id -> Text,
+        sequence_number -> Int8,
+        epoch -> Int8,
+        server_received_at -> Int8,
+        received_at -> Int8,
+        send_at -> Int8,
+        sender_id -> Text,
+        #[sql_name = "type"]
+        type_ -> Text,
+    }
+}
+
+diesel::table! {
+    acknowledgement_messages (group_id, sequence_number) {
+        group_id -> Text,
+        sequence_number -> Int8,
+        acknowledged_from -> Int8,
+        acknowledged_until -> Int8,
+        user_id -> Text,
+        status -> Text,
+    }
+}
+
+diesel::table! {
+    text_messages (group_id, sequence_number) {
+        group_id -> Text,
+        sequence_number -> Int8,
+        text -> Text,
+    }
+}
+
+diesel::table! {
+    file_messages (group_id, sequence_number) {
+        group_id -> Text,
+        sequence_number -> Int8,
+        location -> Text,
+        size -> Int8,
+        name -> Text,
+        mime_type -> Text,
+    }
+}
+
+diesel::table! {
+    image_messages (group_id, sequence_number) {
+        group_id -> Text,
+        sequence_number -> Int8,
+        location -> Text,
+        mime_type -> Text,
+    }
+}
+
+diesel::table! {
+    group_members (group_id, epoch, user_id) {
+        group_id -> Text,
+        epoch -> Int8,
+        user_id -> Text,
+    }
+}
+
+diesel::table! {
+    member_acknowledgements (group_id, epoch, member_id) {
+        group_id -> Text,
+        epoch -> Int8,
+        member_id -> Text,
+        status -> Text,
+        acknowledged_from -> Int8,
+        acknowledged_until -> Int8,
+    }
+}
+
+diesel::table! {
+    group_acknowledgements (group_id, epoch) {
+        group_id -> Text,
+        epoch -> Int8,
+        status -> Text,
+        acknowledged_from -> Int8,
+        acknowledged_until -> Int8,
+    }
+}
+
+diesel::table! {
+    outgoing_messages (id) {
+        id -> Text,
+        group_id -> Text,
+        #[sql_name = "type"]
+        type_ -> Text,
+        payload -> Text,
+        cipher -> Text,
+        created_at -> Int8,
+        state -> Text,
+    }
+}
+
+diesel::table! {
+    portal_runtime (id) {
+        id -> Text,
+        relay_cursor -> Int8,
+    }
+}

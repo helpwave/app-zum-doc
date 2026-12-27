@@ -25,9 +25,9 @@ Patient clients do not call this service. They read the office from the director
 | POST | SelfManaged | `/v1/call` | `completePracticeOnboarding`. Saves the office name, address, and specializations and marks the office as set up. | `PracticeOnboarding` | `DoctorsOffice` |
 | POST | SelfManaged | `/v1/call` | `fetchPracticeConversations`. Returns the practice conversation list. | — | `PracticeConversations` |
 | POST | SelfManaged | `/v1/call` | `fetchPracticeConversation`. Returns one conversation by id. | `PracticeConversationId` | `PracticeConversation` |
-| POST | SelfManaged | `/v1/call` | `fetchPracticeMessages`. Returns the messages stored for one conversation. | `PracticeConversationId` | `PracticeMessages` |
+| POST | SelfManaged | `/v1/call` | `fetchPracticeMessages`. Returns the last 50 non-acknowledgement messages for one conversation, plus outgoing rows that are still waiting for a relay sequence number. | `PracticeConversationId` | `PracticeMessages` |
 | POST | SelfManaged | `/v1/call` | `markPracticeConversationRead`. Clears the unread count on that conversation. | `PracticeConversationId` | `PracticeConversations` |
-| POST | SelfManaged | `/v1/call` | `sendPracticeMessage`. Appends an outgoing message to a conversation and queues it for the patient. | `PracticeMessageSend` | `PracticeMessages` |
+| POST | SelfManaged | `/v1/call` | `sendPracticeMessage`. Queues an outgoing message until the relay assigns a sequence number, then stores it in the conversation tables. | `PracticeMessageSend` | `PracticeMessages` |
 | GET | SelfManaged | `/v1/devices/{device}/welcome` | Returns the group welcome for a device whose request is already confirmed. | — | `GroupWelcome` |
 | GET | SelfManaged | `/v1/groups/{group}/items` | Returns sealed items for that group after an optional cursor. | — | `GroupItems` |
 | POST | SelfManaged | `/v1/groups/{group}/items` | Accepts one sealed message for that group. | `GroupItem` | `GroupItemResult` |
@@ -87,6 +87,8 @@ Patient clients do not call this service. They read the office from the director
 ### PracticeConversation
 
 ### PracticeMessages
+
+The thread is read from `messages_metadata` joined to the typed message tables. Acknowledgement rows are omitted. Rows are ordered by local `received_at`. Pending outgoing text is included with status `sending`. After both members acknowledge a range, outgoing rows in that range use `received` or `read`.
 
 ### PracticeMessageSend
 

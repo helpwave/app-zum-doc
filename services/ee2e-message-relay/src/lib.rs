@@ -8,6 +8,8 @@ mod schema;
 mod server;
 #[cfg(feature = "server")]
 mod store;
+#[cfg(feature = "server")]
+mod websocket;
 mod wire;
 
 #[cfg(feature = "net")]

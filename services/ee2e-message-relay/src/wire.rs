@@ -48,6 +48,14 @@ pub enum Frame {
         group: Vec<u8>,
         #[serde(with = "serde_bytes")]
         msg: Vec<u8>,
+        #[serde(default)]
+        epoch: u64,
+        #[serde(default)]
+        sequence_number: i64,
+        #[serde(default, with = "serde_bytes")]
+        sender: Vec<u8>,
+        #[serde(default)]
+        server_received_at: i64,
     },
     Grant {
         #[serde(with = "serde_bytes")]
@@ -133,11 +141,126 @@ pub fn encode_note(text: &str) -> Result<Vec<u8>, String> {
 }
 
 pub fn decode_note(bytes: &[u8]) -> Result<String, String> {
-    let envelope: NoteEnvelope = from_json(bytes)?;
-    if envelope.v != 1 || envelope.body.t != "note" {
+    match decode_application(bytes)? {
+        ApplicationMessage::Text { text, .. } => Ok(text),
+        ApplicationMessage::Acknowledgement { .. } => Err("unsupported note".to_string()),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ApplicationMessage {
+    Text {
+        text: String,
+        send_at: u64,
+    },
+    Acknowledgement {
+        acknowledged_from: i64,
+        acknowledged_until: i64,
+        status: String,
+        send_at: u64,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AcknowledgementBody {
+    t: String,
+    acknowledged_from: i64,
+    acknowledged_until: i64,
+    status: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AcknowledgementEnvelope {
+    v: u8,
+    #[serde(with = "serde_bytes")]
+    id: Vec<u8>,
+    ts: u64,
+    body: AcknowledgementBody,
+}
+
+pub fn encode_acknowledgement(
+    acknowledged_from: i64,
+    acknowledged_until: i64,
+    status: &str,
+) -> Result<Vec<u8>, String> {
+    if acknowledged_from <= 0 || acknowledged_until < acknowledged_from {
+        return Err("acknowledgement range is invalid".to_string());
+    }
+    if !matches!(status, "processed" | "read" | "received" | "received-failed" | "processing-failed") {
+        return Err("acknowledgement status is invalid".to_string());
+    }
+    let mut id = vec![0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut id);
+    let ts = now_millis()?;
+    to_json(&AcknowledgementEnvelope {
+        v: 1,
+        id,
+        ts,
+        body: AcknowledgementBody {
+            t: "acknowledgement".to_string(),
+            acknowledged_from,
+            acknowledged_until,
+            status: status.to_string(),
+        },
+    })
+}
+
+pub fn decode_application(bytes: &[u8]) -> Result<ApplicationMessage, String> {
+    let value: serde_json::Value = from_json(bytes)?;
+    let version = value.get("v").and_then(serde_json::Value::as_u64).unwrap_or(0);
+    if version != 1 {
         return Err("unsupported note".to_string());
     }
-    Ok(envelope.body.text)
+    let send_at = value.get("ts").and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let send_at = if send_at < 1_000_000_000_000 { send_at.saturating_mul(1000) } else { send_at };
+    let kind = value
+        .get("body")
+        .and_then(|body| body.get("t"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    match kind {
+        "note" | "text" => {
+            let text = value
+                .get("body")
+                .and_then(|body| body.get("text"))
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| "unsupported note".to_string())?
+                .to_string();
+            Ok(ApplicationMessage::Text { text, send_at })
+        }
+        "acknowledgement" => {
+            let body = value.get("body").ok_or_else(|| "unsupported note".to_string())?;
+            let acknowledged_from = body
+                .get("acknowledged_from")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or_else(|| "unsupported note".to_string())?;
+            let acknowledged_until = body
+                .get("acknowledged_until")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or_else(|| "unsupported note".to_string())?;
+            let status = body
+                .get("status")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| "unsupported note".to_string())?
+                .to_string();
+            Ok(ApplicationMessage::Acknowledgement {
+                acknowledged_from,
+                acknowledged_until,
+                status,
+                send_at,
+            })
+        }
+        _ => Err("unsupported note".to_string()),
+    }
+}
+
+fn now_millis() -> Result<u64, String> {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|err| err.to_string())?
+        .as_millis();
+    u64::try_from(millis).map_err(|err| err.to_string())
 }
 
 pub fn to_json<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
@@ -204,6 +327,43 @@ mod tests {
     fn note_roundtrip() {
         let bytes = encode_note("hello").unwrap();
         assert_eq!(decode_note(&bytes).unwrap(), "hello");
+        match decode_application(&bytes).unwrap() {
+            ApplicationMessage::Text { text, .. } => assert_eq!(text, "hello"),
+            ApplicationMessage::Acknowledgement { .. } => panic!("expected text"),
+        }
+        let json = serde_json::to_value(decode_application(&bytes).unwrap()).unwrap();
+        assert_eq!(json["type"], "text");
+        assert!(json.get("sendAt").and_then(serde_json::Value::as_u64).unwrap_or(0) > 0);
+        assert!(json.get("send_at").is_none());
+    }
+
+    #[test]
+    fn acknowledgement_roundtrip() {
+        let bytes = encode_acknowledgement(1, 4, "processed").unwrap();
+        match decode_application(&bytes).unwrap() {
+            ApplicationMessage::Acknowledgement {
+                acknowledged_from,
+                acknowledged_until,
+                status,
+                ..
+            } => {
+                assert_eq!(acknowledged_from, 1);
+                assert_eq!(acknowledged_until, 4);
+                assert_eq!(status, "processed");
+            }
+            ApplicationMessage::Text { .. } => panic!("expected acknowledgement"),
+        }
+    }
+
+    #[test]
+    fn acknowledgement_accepts_read() {
+        let bytes = encode_acknowledgement(1, 4, "read").unwrap();
+        match decode_application(&bytes).unwrap() {
+            ApplicationMessage::Acknowledgement { status, .. } => {
+                assert_eq!(status, "read");
+            }
+            ApplicationMessage::Text { .. } => panic!("expected acknowledgement"),
+        }
     }
 
     #[test]

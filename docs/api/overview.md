@@ -2,7 +2,7 @@
 
 Edges show who calls whom. Each arrow is one direction, with no route and no method. They do not describe the message body.
 
-The directory, the inbox server, the portal, and the message relay use JSON. Relay TCP frames and the subscribe socket are length-prefixed JSON.
+The directory, the inbox server, the portal, and the message relay use JSON. Relay TCP frames and the subscribe socket are length-prefixed JSON. Browser clients carry those subscribe frames on a WebSocket.
 
 Authorization in the service pages is one of:
 

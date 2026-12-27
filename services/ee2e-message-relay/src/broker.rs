@@ -9,6 +9,10 @@ use crate::wire::{read_frame, write_frame, Frame, Role};
 pub struct Incoming {
     pub group: Vec<u8>,
     pub message: Vec<u8>,
+    pub epoch: u64,
+    pub sequence_number: i64,
+    pub sender: Vec<u8>,
+    pub server_received_at: i64,
 }
 
 pub struct Welcome {
@@ -56,11 +60,22 @@ impl RelayClient {
                     Err(_) => break,
                 };
                 match frame {
-                    Frame::Item { group, msg } => {
+                    Frame::Item {
+                        group,
+                        msg,
+                        epoch,
+                        sequence_number,
+                        sender,
+                        server_received_at,
+                    } => {
                         if item_tx
                             .send(Incoming {
                                 group,
                                 message: msg,
+                                epoch,
+                                sequence_number,
+                                sender,
+                                server_received_at,
                             })
                             .await
                             .is_err()

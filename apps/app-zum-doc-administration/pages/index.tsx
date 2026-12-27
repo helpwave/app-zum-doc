@@ -137,63 +137,63 @@ const OverviewPage: NextPage = () => {
           onRetry={() => void overviewQuery.refetch()}
           loadingLabel={t('loadingOverview')}
         >
-        {overview && (
-          <div className="flex-col-8 w-full">
-            <h1 className="typography-title-lg text-primary">{t('navOverview')}</h1>
-            <HeroStats overview={overview} />
+          {overview && (
+            <div className="flex-col-8 w-full">
+              <h1 className="typography-title-lg text-primary">{t('navOverview')}</h1>
+              <HeroStats overview={overview} />
 
-            <div className="flex-col-1">
-              <span className="text-description">{todayLabel}</span>
-              <div className="grid grid-cols-1 desktop:grid-cols-3 gap-6 w-full">
-                <section className="flex-col-3 min-w-0">
-                  <h2 className="typography-title-md text-primary">{t('appointmentsToday')}</h2>
-                  {overview.todayAppointments.length === 0 ? (
-                    <p className="text-description">{t('noAppointmentsToday')}</p>
-                  ) : (
-                    <div className="flex-col-3">
-                      {overview.todayAppointments.map((appointment) => (
-                        <DashboardAppointmentRow
-                          key={appointment.id}
-                          appointment={appointment}
-                          onSelect={(requestId) => {
-                            setSelectedRequestId(requestId)
-                            setIsOpen(true)
-                          }}
-                        />
+              <div className="flex-col-1">
+                <span className="text-description">{todayLabel}</span>
+                <div className="grid grid-cols-1 desktop:grid-cols-3 gap-6 w-full">
+                  <section className="flex-col-3 min-w-0">
+                    <h2 className="typography-title-md text-primary">{t('appointmentsToday')}</h2>
+                    {overview.todayAppointments.length === 0 ? (
+                      <p className="text-description">{t('noAppointmentsToday')}</p>
+                    ) : (
+                      <div className="flex-col-3">
+                        {overview.todayAppointments.map((appointment) => (
+                          <DashboardAppointmentRow
+                            key={appointment.id}
+                            appointment={appointment}
+                            onSelect={(requestId) => {
+                              setSelectedRequestId(requestId)
+                              setIsOpen(true)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="flex-col-3 min-w-0">
+                    <h2 className="typography-title-md text-primary">{t('messagesTitle')}</h2>
+                    {overview.recentMessages.length === 0 ? (
+                      <p className="text-description">{t('noMessages')}</p>
+                    ) : (
+                      <div className="flex-col-3">
+                        {overview.recentMessages.map((message) => (
+                          <DashboardMessageRow
+                            key={message.conversationId}
+                            message={message}
+                            locale={locale}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="flex-col-3 min-w-0">
+                    <h2 className="typography-title-md text-primary">{t('newsTitle')}</h2>
+                    <div className="flex-col-4">
+                      {practiceNews.map((item) => (
+                        <DashboardNewsCard key={item.id} item={item} locale={locale} />
                       ))}
                     </div>
-                  )}
-                </section>
-
-                <section className="flex-col-3 min-w-0">
-                  <h2 className="typography-title-md text-primary">{t('messagesTitle')}</h2>
-                  {overview.recentMessages.length === 0 ? (
-                    <p className="text-description">{t('noMessages')}</p>
-                  ) : (
-                    <div className="flex-col-3">
-                      {overview.recentMessages.map((message) => (
-                        <DashboardMessageRow
-                          key={message.conversationId}
-                          message={message}
-                          locale={locale}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                <section className="flex-col-3 min-w-0">
-                  <h2 className="typography-title-md text-primary">{t('newsTitle')}</h2>
-                  <div className="flex-col-4">
-                    {practiceNews.map((item) => (
-                      <DashboardNewsCard key={item.id} item={item} locale={locale} />
-                    ))}
-                  </div>
-                </section>
+                  </section>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
         </QueryState>
       </div>
       <RequestDetailDialog

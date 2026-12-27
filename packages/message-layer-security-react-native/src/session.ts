@@ -27,11 +27,19 @@ export class DeviceSession {
   private member = randomBytes(16)
   private snapshot = new Uint8Array()
   private packageBytes = new Uint8Array()
-  private group = new Uint8Array()
-  private joined = false
+  private groups = new Set<string>()
 
-  isJoined(): boolean {
-    return this.joined && this.group.length === 16
+  isJoined(groupId: Uint8Array): boolean {
+    const group = bytes(groupId)
+    if (group.length !== 16) {
+      return false
+    }
+    if (this.snapshot.length === 0) {
+      return this.groups.has(hex(group))
+    }
+    const joined = this.call({ op: "isJoined", snapshot: this.snapshot, group })
+    this.snapshot = bytes(joined.snapshot)
+    return joined.text === "1"
   }
 
   deviceId(): Uint8Array {
@@ -40,10 +48,6 @@ export class DeviceSession {
 
   memberId(): Uint8Array {
     return this.member
-  }
-
-  groupId(): Uint8Array {
-    return this.group
   }
 
   keyPackage(): Uint8Array {
@@ -55,22 +59,45 @@ export class DeviceSession {
     return this.packageBytes
   }
 
+  createKeyPackage(): Uint8Array {
+    if (this.snapshot.length === 0) {
+      return this.keyPackage()
+    }
+    const created = this.call({ op: "createKeyPackage", snapshot: this.snapshot })
+    this.snapshot = bytes(created.snapshot)
+    this.packageBytes = bytes(created.key_package)
+    return this.packageBytes
+  }
+
   join(welcome: Uint8Array, group?: Uint8Array): { group: Uint8Array, epoch: number } {
+    if (this.snapshot.length === 0) {
+      this.keyPackage()
+    }
     const joined = this.call({ op: "join", snapshot: this.snapshot, welcome: bytes(welcome) })
     this.snapshot = bytes(joined.snapshot)
     this.packageBytes = bytes(joined.key_package)
-    this.group = bytes(joined.group)
-    this.joined = this.group.length === 16
-    if (group !== undefined && !sameBytes(this.group, bytes(group))) {
+    const joinedGroup = bytes(joined.group)
+    this.groups.add(hex(joinedGroup))
+    if (group !== undefined && !sameBytes(joinedGroup, bytes(group))) {
       throw new Error("welcome belongs to another group")
     }
-    return { group: this.group, epoch: joined.epoch }
+    return { group: joinedGroup, epoch: joined.epoch }
   }
 
   encrypt(group: Uint8Array, text: string): { epoch: number, message: Uint8Array } {
     const sealed = this.call({ op: "encrypt", snapshot: this.snapshot, group: bytes(group), text })
     this.snapshot = bytes(sealed.snapshot)
-    this.group = bytes(sealed.group)
+    return { epoch: sealed.epoch, message: bytes(sealed.message) }
+  }
+
+  encryptPayload(group: Uint8Array, payload: string): { epoch: number, message: Uint8Array } {
+    const sealed = this.call({
+      op: "encryptPayload",
+      snapshot: this.snapshot,
+      group: bytes(group),
+      payload,
+    })
+    this.snapshot = bytes(sealed.snapshot)
     return { epoch: sealed.epoch, message: bytes(sealed.message) }
   }
 
@@ -89,25 +116,15 @@ export class DeviceSession {
     this.member = bytes(secret.member)
     this.packageBytes = bytes(secret.keyPackage)
     this.snapshot = bytes(secret.mls ?? new Uint8Array())
-    const stored = groupOfSnapshot(this.snapshot)
-    if (stored.length === 16) {
-      this.group = stored
-      this.joined = true
-    }
+    this.groups = groupsOfSnapshot(this.snapshot)
   }
 
   importGroup(group: Uint8Array, secret: GroupRecord): void {
     const groupId = bytes(group)
-    if (this.joined && sameBytes(this.group, groupId)) {
+    if (this.isJoined(groupId)) {
       return
     }
     if (this.snapshot.length === 0) {
-      return
-    }
-    const stored = groupOfSnapshot(this.snapshot)
-    if (stored.length === 16 && sameBytes(stored, groupId)) {
-      this.group = stored
-      this.joined = true
       return
     }
     this.join(bytes(secret.welcome), groupId)
@@ -166,23 +183,38 @@ function reviveBytes(value: unknown): unknown {
   return value
 }
 
-function groupOfSnapshot(snapshot: Uint8Array): Uint8Array<ArrayBuffer> {
+function groupsOfSnapshot(snapshot: Uint8Array): Set<string> {
+  const groups = new Set<string>()
   if (snapshot.length === 0) {
-    return bytes(new Uint8Array())
+    return groups
   }
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(snapshot)) as { group?: unknown }
-    const group = parsed.group
-    if (!Array.isArray(group) || group.length !== 16) {
-      return bytes(new Uint8Array())
+    const parsed = JSON.parse(new TextDecoder().decode(snapshot)) as { group?: unknown, groups?: unknown }
+    const listed = Array.isArray(parsed.groups) ? parsed.groups : []
+    for (const group of listed) {
+      const bytesGroup = asGroup(group)
+      if (bytesGroup !== null) {
+        groups.add(hex(bytesGroup))
+      }
     }
-    if (!group.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)) {
-      return bytes(new Uint8Array())
+    const single = asGroup(parsed.group)
+    if (single !== null) {
+      groups.add(hex(single))
     }
-    return bytes(Uint8Array.from(group))
   } catch {
-    return bytes(new Uint8Array())
+    return groups
   }
+  return groups
+}
+
+function asGroup(value: unknown): Uint8Array | null {
+  if (!Array.isArray(value) || value.length !== 16) {
+    return null
+  }
+  if (!value.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)) {
+    return null
+  }
+  return Uint8Array.from(value)
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
@@ -190,4 +222,8 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
     return false
   }
   return left.every((byte, index) => byte === right[index])
+}
+
+function hex(value: Uint8Array): string {
+  return [...value].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }

@@ -2,13 +2,9 @@ import { desc, eq } from "drizzle-orm"
 import type { ConversationPreview, TextMessage } from "@app-zum-doc/core/api"
 import { getDatabase } from "@/lib/database/client"
 import { decodeJson, encodeJson } from "@/lib/database/json"
-import { conversationMessages, conversations, outgoingMessages } from "@/lib/database/schema"
+import { conversationMessages, conversations } from "@/lib/database/schema"
 
-export async function saveConversation(
-  preview: ConversationPreview,
-  messages: TextMessage[],
-  sent: Array<{ id: string, cipher: string, createdAt: number }>,
-): Promise<void> {
+export async function saveConversationPreview(preview: ConversationPreview): Promise<void> {
   const database = await getDatabase()
   const position = preview.lastMessage.time.getTime()
   await database
@@ -18,6 +14,14 @@ export async function saveConversation(
       target: conversations.id,
       set: { position, body: encodeJson(preview) },
     })
+}
+
+export async function saveConversation(
+  preview: ConversationPreview,
+  messages: TextMessage[],
+): Promise<void> {
+  await saveConversationPreview(preview)
+  const database = await getDatabase()
   await database
     .insert(conversationMessages)
     .values({ conversationId: preview.id, body: encodeJson(messages) })
@@ -25,15 +29,6 @@ export async function saveConversation(
       target: conversationMessages.conversationId,
       set: { body: encodeJson(messages) },
     })
-  if (sent.length === 0) {
-    return
-  }
-  await database.insert(outgoingMessages).values(sent.map((item) => ({
-    id: item.id,
-    conversationId: preview.id,
-    cipher: item.cipher,
-    createdAt: item.createdAt,
-  }))).onConflictDoNothing()
 }
 
 export async function readConversations(): Promise<ConversationPreview[]> {
