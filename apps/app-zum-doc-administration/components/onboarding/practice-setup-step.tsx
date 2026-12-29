@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, FormFieldLayout, Input } from '@helpwave/hightide'
-import { toAppLocale, type Address } from '@app-zum-doc/core/api'
+import { type Address } from '@app-zum-doc/core/api'
 import {
   useCompletePracticeOnboarding,
   usePracticeMyData,
@@ -9,7 +9,8 @@ import {
 import { QueryState } from '@/components/layout/Page'
 import { OnboardingScreen } from '@/components/onboarding/onboarding-screen'
 import { SpecializationEditor } from '@/components/practice/specialization-editor'
-import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
+import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
+import { localizedSpecializations } from '@/lib/specializations'
 
 export function PracticeSetupStep({
   onCompleted,
@@ -17,15 +18,13 @@ export function PracticeSetupStep({
   onCompleted: () => void,
 }) {
   const t = useAdministrationTranslation()
-  const { locale: localizationLocale } = useLocale()
-  const locale = toAppLocale(localizationLocale)
   const myDataQuery = usePracticeMyData()
   const specializationsQuery = useSpecializations({
     parameters: {
       search: '',
-      locale,
     },
   })
+  const specializationOptions = localizedSpecializations(specializationsQuery.data ?? [], t)
   const completeOnboarding = useCompletePracticeOnboarding()
   const [name, setName] = useState('')
   const [street, setStreet] = useState('')
@@ -69,7 +68,6 @@ export function PracticeSetupStep({
         : {}),
     }
     completeOnboarding.mutate({
-      locale,
       input: {
         name: name.trim(),
         address,
@@ -136,7 +134,7 @@ export function PracticeSetupStep({
             {() => (
               <SpecializationEditor
                 value={specializationIds}
-                options={specializationsQuery.data ?? []}
+                options={specializationOptions}
                 onChange={setSpecializationIds}
               />
             )}

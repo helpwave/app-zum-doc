@@ -23,17 +23,20 @@ CREATE TABLE conversation_messages (
 );
 
 CREATE TABLE offices (
-    locale TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
     body JSONB NOT NULL
 );
 
 CREATE TABLE practice_requests (
-    locale TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
     body JSONB NOT NULL
 );
 
 CREATE TABLE specializations (
-    locale TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
     body JSONB NOT NULL
 );
 

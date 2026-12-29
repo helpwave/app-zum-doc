@@ -290,7 +290,7 @@ export function DoctorSummaryCard({
               ...theme.typography.body.sm,
             }}
           >
-            {office.specialization}
+            {office.specialization ?? ""}
           </ThemedText>
         </View>
         <View

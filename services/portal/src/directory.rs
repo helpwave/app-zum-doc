@@ -121,12 +121,7 @@ pub async fn rollover_practice(id: &str, key_id: &str, public_key: &[u8; 32]) ->
 }
 
 fn office_profile(raw: &Value) -> Option<&Value> {
-    for locale in ["de-DE", "en-US"] {
-        if let Some(office) = raw["offices"][locale].as_array().and_then(|offices| offices.first()) {
-            return Some(office);
-        }
-    }
-    None
+    raw["offices"].as_array().and_then(|offices| offices.first())
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {

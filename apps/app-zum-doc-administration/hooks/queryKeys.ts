@@ -22,8 +22,8 @@ export const profileKeys = {
 
 export const doctorsOfficeKeys = {
   all: ['doctorsOffice'] as const,
-  detail: (params?: { id: string, locale: string }) =>
-    ['doctorsOffice', 'detail', params?.id ?? '', params?.locale ?? ''] as const,
+  detail: (params?: { id: string }) =>
+    ['doctorsOffice', 'detail', params?.id ?? ''] as const,
 }
 
 export const doctorSearchKeys = {
@@ -52,8 +52,8 @@ export const cityKeys = {
 
 export const specializationKeys = {
   all: ['specializations'] as const,
-  list: (params?: { search: string, locale: string }) =>
-    ['specializations', 'list', params?.locale ?? '', params?.search ?? ''] as const,
+  list: (params?: { search: string }) =>
+    ['specializations', 'list', params?.search ?? ''] as const,
 }
 
 export const medicationKeys = {
@@ -65,20 +65,20 @@ export const medicationKeys = {
 
 export const appointmentKeys = {
   all: ['appointments'] as const,
-  detail: (params?: { id: string, locale: string }) =>
-    ['appointments', 'detail', params?.id ?? '', params?.locale ?? ''] as const,
+  detail: (params?: { id: string }) =>
+    ['appointments', 'detail', params?.id ?? ''] as const,
 }
 
 export const prescriptionKeys = {
   all: ['prescriptions'] as const,
-  detail: (params?: { id: string, locale: string }) =>
-    ['prescriptions', 'detail', params?.id ?? '', params?.locale ?? ''] as const,
+  detail: (params?: { id: string }) =>
+    ['prescriptions', 'detail', params?.id ?? ''] as const,
 }
 
 export const referralKeys = {
   all: ['referrals'] as const,
-  detail: (params?: { id: string, locale: string }) =>
-    ['referrals', 'detail', params?.id ?? '', params?.locale ?? ''] as const,
+  detail: (params?: { id: string }) =>
+    ['referrals', 'detail', params?.id ?? ''] as const,
 }
 
 export const profileListKeys = {
@@ -88,13 +88,12 @@ export const profileListKeys = {
 
 export const practiceKeys = {
   all: ['practice'] as const,
-  office: (params?: { officeId: string, locale: string }) =>
-    ['practice', 'office', params?.officeId ?? '', params?.locale ?? ''] as const,
-  overview: (params?: { officeId: string, locale: string }) =>
-    ['practice', 'overview', params?.officeId ?? '', params?.locale ?? ''] as const,
+  office: (params?: { officeId: string }) =>
+    ['practice', 'office', params?.officeId ?? ''] as const,
+  overview: (params?: { officeId: string }) =>
+    ['practice', 'overview', params?.officeId ?? ''] as const,
   requests: (params?: {
     officeId: string,
-    locale: string,
     kind?: string,
     status?: string,
   }) =>
@@ -102,12 +101,11 @@ export const practiceKeys = {
       'practice',
       'requests',
       params?.officeId ?? '',
-      params?.locale ?? '',
       params?.kind ?? '',
       params?.status ?? '',
     ] as const,
-  request: (params?: { id: string, locale: string }) =>
-    ['practice', 'request', params?.id ?? '', params?.locale ?? ''] as const,
+  request: (params?: { id: string }) =>
+    ['practice', 'request', params?.id ?? ''] as const,
   patients: ['practice', 'patients'] as const,
 }
 

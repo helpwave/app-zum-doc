@@ -12,6 +12,7 @@ import { RequestDetailDialog } from '@/components/requests/request-detail-dialog
 import { RequestListRow } from '@/components/request-list-row'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
 import { requestStatusLabel, requestTypeLabel } from '@/lib/labels'
+import { practiceRequestTitle } from '@/lib/request-title'
 import { practiceOfficeId, requestKindPath } from '@/lib/navigation'
 import titleWrapper from '@/utils/titleWrapper'
 
@@ -38,7 +39,6 @@ export function RequestListView({
   const requestsQuery = usePracticeRequests({
     parameters: {
       officeId: practiceOfficeId,
-      locale,
       kind,
     },
     refetchInterval: 2000,
@@ -53,10 +53,10 @@ export function RequestListView({
       if (!query) {
         return true
       }
-      const haystack = `${request.title} ${request.patient.firstName} ${request.patient.lastName}`.toLowerCase()
+      const haystack = `${practiceRequestTitle(request, t, locale)} ${request.patient.firstName} ${request.patient.lastName}`.toLowerCase()
       return haystack.includes(query)
     })
-  }, [requestsQuery.data, search, status])
+  }, [locale, requestsQuery.data, search, status, t])
 
   const kindCounts = useMemo(() => {
     const items = requestsQuery.data ?? []

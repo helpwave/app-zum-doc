@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
-  AppLocale,
   CompletePracticeOnboardingInput,
   DoctorsOffice,
   PracticeMyData,
@@ -32,7 +31,6 @@ export function usePracticeMyData(
 }
 
 type CompletePracticeOnboardingVariables = {
-  locale: AppLocale,
   input: CompletePracticeOnboardingInput,
 }
 
@@ -47,9 +45,9 @@ export function useCompletePracticeOnboarding(
     mutationFn: (input: CompletePracticeOnboardingVariables) =>
       portal.completePracticeOnboarding(portalBaseUrl(), input),
     onSuccess: async (...args) => {
-      const [office, { locale }] = args
+      const [office] = args
       queryClient.setQueryData(
-        doctorsOfficeKeys.detail({ id: office.id, locale }),
+        doctorsOfficeKeys.detail({ id: office.id }),
         office
       )
       queryClient.setQueryData(onboardingKeys.status, {

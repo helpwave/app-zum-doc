@@ -110,13 +110,11 @@ const OverviewPage: NextPage = () => {
   const overviewQuery = usePracticeOverview({
     parameters: {
       officeId: practiceOfficeId,
-      locale,
     },
   })
   const officeInformationQuery = useDoctorsOfficeInformationComplete({
     parameters: {
       id: practiceOfficeId,
-      locale,
     },
   })
   const overview = overviewQuery.data
