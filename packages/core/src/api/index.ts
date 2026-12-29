@@ -1,3 +1,5 @@
+export * from './appointmentChat'
+export * from './appointmentWorkflow'
 export * from './address'
 export * from './barcode'
 export * from './doctorsOffice'

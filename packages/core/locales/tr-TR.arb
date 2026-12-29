@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "İletişim isteği",
   "communicationRequestPendingMessage": "İstek hâlâ işleniyor veya reddedildi.",
   "noTimeSlots": "Bu gün için uygun randevu yok.",
-  "patientRequestStatus": "{status, select, requested{Talep edildi} inProgress{İşleniyor} confirmed{Onaylandı} ready{Teslime hazır} completed{Tamamlandı} cancelled{İptal edildi} other{}}",
+  "patientRequestStatus": "{status, select, requested{Talep edildi} inProgress{İşleniyor} confirmed{Onaylandı} ready{Teslime hazır} completed{Tamamlandı} cancelled{İptal edildi} offered{Teklif edildi} reschedule_requested{Erteleme istendi} elapsed{Süresi geçti} declined{Reddedildi} no_show{Gelmedi} expired{Süresi doldu} closed{Kapatıldı} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Sevk nedeni",
   "referralReasonPlaceholder": "Randevunuzu en iyi şekilde planlayabilmemiz için lütfen talebinizi açıklayın.",
   "cancelReferralConfirm": "Bu sevk talebini iptal etmek istediğinizden emin misiniz?",
-  "loadingReferral": "Sevk yükleniyor…"
+  "loadingReferral": "Sevk yükleniyor…",
+  "appointmentChatRequired": "Randevu talebi göndermeden önce bu muayenehane ile sohbeti onaylayın.",
+  "acceptAppointmentSlot": "{time} kabul et",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Teklifi reddet",
+  "rescheduleAppointment": "Başka bir saat iste",
+  "appointmentChatUpdate": "{command, select, request{Randevu talep edildi} offer{Randevu saatleri teklif edildi} accept{Randevu saati kabul edildi} reject{Randevu teklifi reddedildi} confirm{Randevu onaylandı} decline{Randevu talebi reddedildi} reschedule{Yeni randevu saati istendi} cancel{Randevu iptal edildi} remind{Randevu hatırlatması} elapse{Randevu saati geçti} complete{Randevu tamamlandı} no_show{Hasta gelmedi} close{Randevu kapatıldı} expire{Randevu talebinin süresi doldu} conflict{Randevu güncellemesi uygulanamadı} other{Randevu güncellendi}}",
+  "openAppointmentRequest": "Talebi aç",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

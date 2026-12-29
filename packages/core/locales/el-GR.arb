@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Αίτημα επικοινωνίας",
   "communicationRequestPendingMessage": "Το αίτημα βρίσκεται ακόμη σε επεξεργασία ή έχει απορριφθεί.",
   "noTimeSlots": "Δεν υπάρχουν διαθέσιμα ραντεβού αυτήν την ημέρα.",
-  "patientRequestStatus": "{status, select, requested{Υποβλήθηκε} inProgress{Σε εξέλιξη} confirmed{Επιβεβαιώθηκε} ready{Έτοιμο για παραλαβή} completed{Ολοκληρώθηκε} cancelled{Ακυρώθηκε} other{}}",
+  "patientRequestStatus": "{status, select, requested{Υποβλήθηκε} inProgress{Σε εξέλιξη} confirmed{Επιβεβαιώθηκε} ready{Έτοιμο για παραλαβή} completed{Ολοκληρώθηκε} cancelled{Ακυρώθηκε} offered{Προτάθηκε} reschedule_requested{Ζητήθηκε αλλαγή} elapsed{Παρήλθε} declined{Απορρίφθηκε} no_show{Δεν προσήλθε} expired{Έληξε} closed{Έκλεισε} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Αιτία παραπομπής",
   "referralReasonPlaceholder": "Περιγράψτε το αίτημά σας, ώστε να προγραμματίσουμε το ραντεβού σας όσο το δυνατόν καλύτερα.",
   "cancelReferralConfirm": "Θέλετε πράγματι να ακυρώσετε αυτό το αίτημα παραπεμπτικού;",
-  "loadingReferral": "Φόρτωση παραπεμπτικού…"
+  "loadingReferral": "Φόρτωση παραπεμπτικού…",
+  "appointmentChatRequired": "Επιβεβαιώστε πρώτα μια συνομιλία με αυτό το ιατρείο πριν στείλετε αίτημα ραντεβού.",
+  "acceptAppointmentSlot": "Αποδοχή {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Απόρριψη πρότασης",
+  "rescheduleAppointment": "Αίτημα άλλης ώρας",
+  "appointmentChatUpdate": "{command, select, request{Ζητήθηκε ραντεβού} offer{Προτάθηκαν ώρες ραντεβού} accept{Έγινε αποδοχή ώρας ραντεβού} reject{Απορρίφθηκε πρόταση ραντεβού} confirm{Επιβεβαιώθηκε το ραντεβού} decline{Απορρίφθηκε το αίτημα ραντεβού} reschedule{Ζητήθηκε νέα ώρα ραντεβού} cancel{Ακυρώθηκε το ραντεβού} remind{Υπενθύμιση ραντεβού} elapse{Πέρασε η ώρα του ραντεβού} complete{Ολοκληρώθηκε το ραντεβού} no_show{Ο ασθενής δεν προσήλθε} close{Έκλεισε το ραντεβού} expire{Έληξε το αίτημα ραντεβού} conflict{Δεν ήταν δυνατή η εφαρμογή της ενημέρωσης ραντεβού} other{Ενημερώθηκε το ραντεβού}}",
+  "openAppointmentRequest": "Άνοιγμα αιτήματος",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

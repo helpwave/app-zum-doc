@@ -31,7 +31,19 @@ export function requestStatusFiltersForKind(
   kind?: PatientRequestType
 ): PatientRequestStatus[] {
   if (kind === 'appointment') {
-    return ['requested', 'confirmed', 'completed', 'cancelled']
+    return [
+      'requested',
+      'offered',
+      'confirmed',
+      'reschedule_requested',
+      'elapsed',
+      'declined',
+      'cancelled',
+      'completed',
+      'no_show',
+      'expired',
+      'closed',
+    ]
   }
   if (kind === 'prescription') {
     return ['inProgress', 'ready', 'completed', 'cancelled']

@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Prośba o komunikację",
   "communicationRequestPendingMessage": "Prośba jest nadal przetwarzana albo została odrzucona.",
   "noTimeSlots": "Brak wolnych terminów w tym dniu.",
-  "patientRequestStatus": "{status, select, requested{Wysłano} inProgress{W trakcie realizacji} confirmed{Potwierdzono} ready{Gotowe do odbioru} completed{Zakończono} cancelled{Anulowano} other{}}",
+  "patientRequestStatus": "{status, select, requested{Wysłano} inProgress{W trakcie realizacji} confirmed{Potwierdzono} ready{Gotowe do odbioru} completed{Zakończono} cancelled{Anulowano} offered{Zaproponowano} reschedule_requested{Prośba o zmianę terminu} elapsed{Minęło} declined{Odrzucono} no_show{Nieobecność} expired{Wygasło} closed{Zamknięto} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Powód skierowania",
   "referralReasonPlaceholder": "Opisz swoją prośbę, abyśmy mogli jak najlepiej zaplanować wizytę.",
   "cancelReferralConfirm": "Czy na pewno anulować ten wniosek o skierowanie?",
-  "loadingReferral": "Ładowanie skierowania…"
+  "loadingReferral": "Ładowanie skierowania…",
+  "appointmentChatRequired": "Najpierw potwierdź czat z tą placówką, zanim wyślesz wniosek o wizytę.",
+  "acceptAppointmentSlot": "Zaakceptuj {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Odrzuć propozycję",
+  "rescheduleAppointment": "Poproś o inny termin",
+  "appointmentChatUpdate": "{command, select, request{Wizyta zamówiona} offer{Zaproponowano terminy wizyty} accept{Zaakceptowano termin wizyty} reject{Odrzucono propozycję wizyty} confirm{Potwierdzono wizytę} decline{Odrzucono wniosek o wizytę} reschedule{Poproszono o nowy termin} cancel{Anulowano wizytę} remind{Przypomnienie o wizycie} elapse{Termin wizyty minął} complete{Zakończono wizytę} no_show{Pacjent się nie pojawił} close{Zamknięto wizytę} expire{Wniosek o wizytę wygasł} conflict{Nie udało się zastosować aktualizacji wizyty} other{Zaktualizowano wizytę}}",
+  "openAppointmentRequest": "Otwórz wniosek",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

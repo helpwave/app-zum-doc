@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Pedido de comunicação",
   "communicationRequestPendingMessage": "O pedido ainda está sendo processado ou foi recusado.",
   "noTimeSlots": "Nenhum horário disponível neste dia.",
-  "patientRequestStatus": "{status, select, requested{Solicitada} inProgress{Em andamento} confirmed{Confirmada} ready{Pronta para retirada} completed{Concluída} cancelled{Cancelada} other{}}",
+  "patientRequestStatus": "{status, select, requested{Solicitada} inProgress{Em andamento} confirmed{Confirmada} ready{Pronta para retirada} completed{Concluída} cancelled{Cancelada} offered{Oferecida} reschedule_requested{Remarcação solicitada} elapsed{Decorrida} declined{Recusada} no_show{Não compareceu} expired{Expirada} closed{Encerrada} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Motivo do encaminhamento",
   "referralReasonPlaceholder": "Descreva sua solicitação para que possamos planejar sua consulta da melhor forma possível.",
   "cancelReferralConfirm": "Deseja realmente cancelar esta solicitação de encaminhamento?",
-  "loadingReferral": "Carregando encaminhamento…"
+  "loadingReferral": "Carregando encaminhamento…",
+  "appointmentChatRequired": "Confirme primeiro um chat com este consultório antes de enviar uma solicitação de consulta.",
+  "acceptAppointmentSlot": "Aceitar {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Recusar oferta",
+  "rescheduleAppointment": "Solicitar outro horário",
+  "appointmentChatUpdate": "{command, select, request{Consulta solicitada} offer{Horários de consulta oferecidos} accept{Horário de consulta aceito} reject{Oferta de consulta recusada} confirm{Consulta confirmada} decline{Solicitação de consulta recusada} reschedule{Novo horário solicitado} cancel{Consulta cancelada} remind{Lembrete de consulta} elapse{Horário da consulta decorrido} complete{Consulta concluída} no_show{Paciente não compareceu} close{Consulta encerrada} expire{Solicitação de consulta expirada} conflict{Não foi possível aplicar a atualização da consulta} other{Consulta atualizada}}",
+  "openAppointmentRequest": "Abrir solicitação",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

@@ -136,6 +136,18 @@ export function fetchPracticeRequest(
   return callPortal(baseUrl, "fetchPracticeRequest", [input])
 }
 
+export function applyAppointmentCommand(
+  baseUrl: string,
+  input: {
+    id?: string,
+    groupId?: string,
+    requestSequenceNumber?: number,
+    command: unknown,
+  },
+): Promise<PracticeRequest> {
+  return callPortal(baseUrl, "applyAppointmentCommand", [input])
+}
+
 export function updatePatientRequestStatus(
   baseUrl: string,
   input: {

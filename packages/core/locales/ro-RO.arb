@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Cerere de comunicare",
   "communicationRequestPendingMessage": "Cererea este încă în curs de procesare sau a fost refuzată.",
   "noTimeSlots": "Nu există programări disponibile în această zi.",
-  "patientRequestStatus": "{status, select, requested{Solicitat} inProgress{În curs de procesare} confirmed{Confirmat} ready{Gata de ridicare} completed{Finalizat} cancelled{Anulat} other{}}",
+  "patientRequestStatus": "{status, select, requested{Solicitat} inProgress{În curs de procesare} confirmed{Confirmat} ready{Gata de ridicare} completed{Finalizat} cancelled{Anulat} offered{Propus} reschedule_requested{Reprogramare solicitată} elapsed{Trecut} declined{Respins} no_show{Neprezentare} expired{Expirat} closed{Închis} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Motivul trimiterii",
   "referralReasonPlaceholder": "Descrieți-ne motivul solicitării, pentru a vă putea planifica programarea cât mai bine.",
   "cancelReferralConfirm": "Sigur doriți să anulați această solicitare de trimitere?",
-  "loadingReferral": "Se încarcă trimiterea…"
+  "loadingReferral": "Se încarcă trimiterea…",
+  "appointmentChatRequired": "Confirmați mai întâi o conversație cu acest cabinet înainte de a trimite o solicitare de programare.",
+  "acceptAppointmentSlot": "Acceptați {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Respingeți oferta",
+  "rescheduleAppointment": "Solicitați alt interval",
+  "appointmentChatUpdate": "{command, select, request{Programare solicitată} offer{Au fost propuse ore de programare} accept{Ora de programare a fost acceptată} reject{Propunerea de programare a fost respinsă} confirm{Programare confirmată} decline{Solicitarea de programare a fost respinsă} reschedule{A fost solicitată o nouă oră} cancel{Programare anulată} remind{Reminder de programare} elapse{Ora programării a trecut} complete{Programare finalizată} no_show{Pacientul nu s-a prezentat} close{Programare închisă} expire{Solicitarea de programare a expirat} conflict{Actualizarea programării nu a putut fi aplicată} other{Programare actualizată}}",
+  "openAppointmentRequest": "Deschideți solicitarea",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

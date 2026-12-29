@@ -97,7 +97,12 @@ export function nextPatientRequestStatuses(
 export function isOpenPatientRequestStatus(
   status: PatientRequestStatus
 ): boolean {
-  return status !== 'completed' && status !== 'cancelled'
+  return status !== 'completed'
+    && status !== 'cancelled'
+    && status !== 'declined'
+    && status !== 'no_show'
+    && status !== 'expired'
+    && status !== 'closed'
 }
 
 export function canTransitionPatientRequestStatus(
@@ -132,12 +137,22 @@ export function isPracticeChat(
   return request.kind === 'chat'
 }
 
+export type AppointmentSlotView = {
+  id: string,
+  start: string,
+  duration: number | null,
+}
+
 export type Appointment = RequestBase & {
   date: string,
   time: string,
   isEmergency: boolean,
   note: string,
   sickNote?: string,
+  groupId?: string,
+  requestSequenceNumber?: number,
+  appointmentSlotId?: string | null,
+  slots?: AppointmentSlotView[],
 }
 
 export type CreateAppointmentInput = {

@@ -89,6 +89,15 @@ export class MessageGroup {
   send(text: string): Promise<void> {
     return this.manager.send(this.groupId, text)
   }
+
+  sendRequest(request: {
+    requestType: string
+    requestId: string
+    requestSequenceNumber: number
+    command: unknown
+  }): Promise<void> {
+    return this.manager.sendRequest(this.groupId, request)
+  }
 }
 
 export class MessageManager {
@@ -251,6 +260,21 @@ export class MessageManager {
     })
   }
 
+  async sendRequest(
+    groupId: string,
+    request: {
+      requestType: string
+      requestId: string
+      requestSequenceNumber: number
+      command: unknown
+    },
+  ): Promise<void> {
+    await this.enqueue(async () => {
+      const done = await this.run("sendRequest", { group: groupId, item: request }) as { changed?: string[] }
+      await this.notify(done.changed ?? [groupId])
+    })
+  }
+
   deviceId(): Uint8Array {
     return this.device
   }
@@ -376,7 +400,7 @@ export class MessageManager {
       await this.storage.storeOutgoing({
         id: String(args.id),
         groupId: String(args.groupId),
-        type: args.type === "acknowledgement" ? "acknowledgement" : "text",
+        type: args.type === "acknowledgement" || args.type === "request" ? args.type : "text",
         payload: String(args.payload),
         createdAt: Number(args.createdAt),
       })

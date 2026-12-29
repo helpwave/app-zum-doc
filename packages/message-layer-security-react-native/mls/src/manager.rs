@@ -200,7 +200,7 @@ enum Work {
     Start,
     Incoming,
     Welcome,
-    Send { group_id: String, text: String },
+    Send { group_id: String, text: String, request: Option<Value> },
     Load { group_id: String },
     Conversations,
     MarkRead { group_id: String },
@@ -367,7 +367,7 @@ fn begin(runtime: &mut Runtime, request: &ManagerRequest) {
             runtime.welcomes.push_back(welcome);
             Work::Welcome
         }
-        Event::Send { group_id, text } => Work::Send { group_id, text },
+        Event::Send { group_id, text, request } => Work::Send { group_id, text, request },
         Event::Load { group_id } => {
             runtime.groups.entry(group_id.clone()).or_insert_with(|| MessageGroup::new(group_id.clone()));
             Work::Load { group_id }
@@ -396,6 +396,12 @@ impl ManagerRequest {
             Some("send") => Event::Send {
                 group_id: self.group.clone().unwrap_or_default(),
                 text: self.practice_text(),
+                request: None,
+            },
+            Some("sendRequest") => Event::Send {
+                group_id: self.group.clone().unwrap_or_default(),
+                text: String::new(),
+                request: self.item.clone(),
             },
             Some("load") => Event::Load {
                 group_id: self.group.clone().unwrap_or_default(),
@@ -437,7 +443,7 @@ enum Event {
     Start,
     Item(IncomingItem),
     Welcome(IncomingWelcome),
-    Send { group_id: String, text: String },
+    Send { group_id: String, text: String, request: Option<Value> },
     Load { group_id: String },
     Conversations,
     MarkRead { group_id: String },
@@ -821,11 +827,15 @@ fn welcome_step(runtime: &mut Runtime) -> Result<Step, String> {
 }
 
 fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
-    let (group_id, text) = match &runtime.work {
-        Work::Send { group_id, text } => (group_id.clone(), text.clone()),
+    let (group_id, text, request) = match &runtime.work {
+        Work::Send { group_id, text, request } => (group_id.clone(), text.clone(), request.clone()),
         _ => return Err("send is missing".to_string()),
     };
-    let message = checked_message(&text)?;
+    let message = if request.is_some() {
+        serde_json::to_string(&request.clone().unwrap_or(Value::Null)).unwrap_or_default()
+    } else {
+        checked_message(&text)?
+    };
     match runtime.stage {
         0 => {
             runtime.stage = 1;
@@ -836,7 +846,7 @@ fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
             let pending = Outgoing {
                 id: format!("{group_id}-{now}"),
                 group_id: group_id.clone(),
-                kind: "text".to_string(),
+                kind: if request.is_some() { "request".to_string() } else { "text".to_string() },
                 payload: message.clone(),
                 created_at: now,
             };
@@ -847,7 +857,11 @@ fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
         2 => {
             let group = from_hex(&group_id)?;
             let engine = runtime.engine.as_mut().ok_or_else(|| "session is missing".to_string())?;
-            let payload = text_payload(&message, runtime.scratch["now"].as_u64().unwrap_or(0))?;
+            let payload = if let Some(request) = request.clone() {
+                request_payload(&request, runtime.scratch["now"].as_u64().unwrap_or(0))?
+            } else {
+                text_payload(&message, runtime.scratch["now"].as_u64().unwrap_or(0))?
+            };
             let (epoch, cipher) = engine.encrypt_payload(&group, payload.as_bytes())?;
             runtime.scratch["epoch"] = json!(epoch);
             runtime.scratch["cipher"] = json!(cipher);
@@ -882,7 +896,7 @@ fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
                         "receivedAt": runtime.scratch["now"],
                         "sendAt": pending.created_at,
                         "senderId": hex(&runtime.device),
-                        "payload": { "type": "text", "text": pending.payload, "sendAt": pending.created_at },
+                        "payload": outgoing_payload(&pending),
                     }
                 }),
             ))
@@ -1467,6 +1481,16 @@ fn parse_application(value: &str) -> Value {
         .or_else(|| parsed.get("send_at"))
         .and_then(Value::as_u64)
         .unwrap_or(0);
+    if parsed.get("type").and_then(Value::as_str) == Some("request") {
+        return json!({
+            "type": "request",
+            "requestType": parsed.get("requestType").or_else(|| parsed.get("request_type")).and_then(Value::as_str).unwrap_or(""),
+            "requestId": parsed.get("requestId").or_else(|| parsed.get("request_id")).and_then(Value::as_str).unwrap_or(""),
+            "requestSequenceNumber": parsed.get("requestSequenceNumber").or_else(|| parsed.get("request_sequence_number")).and_then(Value::as_i64).unwrap_or(0),
+            "command": parsed.get("command").cloned().unwrap_or(Value::Null),
+            "sendAt": send_at,
+        });
+    }
     if parsed.get("type").and_then(Value::as_str) == Some("acknowledgement") {
         return json!({
             "type": "acknowledgement",
@@ -1481,6 +1505,44 @@ fn parse_application(value: &str) -> Value {
         "text": parsed.get("text").and_then(Value::as_str).unwrap_or(value),
         "sendAt": send_at,
     })
+}
+
+fn outgoing_payload(pending: &Outgoing) -> Value {
+    if pending.kind == "request" {
+        let parsed: Value = serde_json::from_str(&pending.payload).unwrap_or(Value::Null);
+        return json!({
+            "type": "request",
+            "requestType": parsed.get("requestType").and_then(Value::as_str).unwrap_or(""),
+            "requestId": parsed.get("requestId").and_then(Value::as_str).unwrap_or(""),
+            "requestSequenceNumber": parsed.get("requestSequenceNumber").and_then(Value::as_i64).unwrap_or(0),
+            "command": parsed.get("command").cloned().unwrap_or(Value::Null),
+            "sendAt": pending.created_at,
+        });
+    }
+    json!({ "type": "text", "text": pending.payload, "sendAt": pending.created_at })
+}
+
+fn request_payload(request: &Value, send_at: u64) -> Result<String, String> {
+    let request_type = request.get("requestType").and_then(Value::as_str).unwrap_or("");
+    let request_id = request.get("requestId").and_then(Value::as_str).unwrap_or("");
+    let sequence = request.get("requestSequenceNumber").and_then(Value::as_i64).unwrap_or(-1);
+    let command = request.get("command").cloned().unwrap_or(Value::Null);
+    if request_type.is_empty() || request_id.is_empty() || sequence < 0 || !command.is_object() {
+        return Err("request message is invalid".to_string());
+    }
+    Ok(json!({
+        "v": 1,
+        "id": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        "ts": send_at,
+        "body": {
+            "t": "request",
+            "requestType": request_type,
+            "requestId": request_id,
+            "requestSequenceNumber": sequence,
+            "command": command,
+        },
+    })
+    .to_string())
 }
 
 fn text_payload(text: &str, send_at: u64) -> Result<String, String> {

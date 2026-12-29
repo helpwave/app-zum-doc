@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Solicitud de comunicación",
   "communicationRequestPendingMessage": "La solicitud todavía se está tramitando o ha sido rechazada.",
   "noTimeSlots": "No hay citas disponibles este día.",
-  "patientRequestStatus": "{status, select, requested{Solicitada} inProgress{En curso} confirmed{Confirmada} ready{Lista para recoger} completed{Completada} cancelled{Cancelada} other{}}",
+  "patientRequestStatus": "{status, select, requested{Solicitada} inProgress{En curso} confirmed{Confirmada} ready{Lista para recoger} completed{Completada} cancelled{Cancelada} offered{Ofrecida} reschedule_requested{Cambio solicitado} elapsed{Transcurrida} declined{Rechazada} no_show{No presentado} expired{Caducada} closed{Cerrada} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Motivo de la derivación",
   "referralReasonPlaceholder": "Describa su solicitud para que podamos planificar su cita de la mejor manera posible.",
   "cancelReferralConfirm": "¿Seguro que desea cancelar esta solicitud de derivación?",
-  "loadingReferral": "Cargando derivación…"
+  "loadingReferral": "Cargando derivación…",
+  "appointmentChatRequired": "Confirme primero un chat con esta consulta antes de enviar una solicitud de cita.",
+  "acceptAppointmentSlot": "Aceptar {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Rechazar oferta",
+  "rescheduleAppointment": "Solicitar otro horario",
+  "appointmentChatUpdate": "{command, select, request{Cita solicitada} offer{Horarios de cita ofrecidos} accept{Horario de cita aceptado} reject{Oferta de cita rechazada} confirm{Cita confirmada} decline{Solicitud de cita rechazada} reschedule{Nuevo horario solicitado} cancel{Cita cancelada} remind{Recordatorio de cita} elapse{Hora de la cita transcurrida} complete{Cita completada} no_show{El paciente no acudió} close{Cita cerrada} expire{Solicitud de cita caducada} conflict{No se pudo aplicar la actualización de la cita} other{Cita actualizada}}",
+  "openAppointmentRequest": "Abrir solicitud",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

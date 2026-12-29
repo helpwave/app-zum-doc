@@ -48,7 +48,9 @@
   "patientNumber": "Αρ. ασθενούς {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Όνομα",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Θέλετε πράγματι να διαγράψετε τον/την {name};",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Προσθήκη νέου ασθενούς",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Αποκλεισμένος",
   "dashboardWelcomeMorning": "Καλημέρα, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Γεια σας, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Καλό απόγευμα, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Καλησπέρα, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Γεια σας, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Δείτε τι χρειάζεται την προσοχή σας στο ιατρείο σήμερα.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Αθλητιατρική",
   "specializationStrabologie": "Στραβολογία",
   "specializationSuchtmedizinischeGrundversorgung": "Βασική φροντίδα εξαρτήσεων",
-  "specializationTropenmedizin": "Τροπική ιατρική"
+  "specializationTropenmedizin": "Τροπική ιατρική",
+  "statusOffered": "Προτάθηκε",
+  "statusRescheduleRequested": "Ζητήθηκε αλλαγή",
+  "statusElapsed": "Παρήλθε",
+  "statusDeclined": "Απορρίφθηκε",
+  "statusNoShow": "Δεν προσήλθε",
+  "statusExpired": "Έληξε",
+  "statusClosed": "Έκλεισε",
+  "actionOffer": "Πρόταση ωρών",
+  "actionRemind": "Αποστολή υπενθύμισης",
+  "actionNoShow": "Σήμανση μη προσέλευσης",
+  "actionKeepAppointment": "Διατήρηση ραντεβού",
+  "offerSlot": "Ώρα",
+  "startAppointment": "Έναρξη ραντεβού",
+  "appointmentChatUpdate": "{command, select, request{Ζητήθηκε ραντεβού} offer{Προτάθηκαν ώρες ραντεβού} accept{Έγινε αποδοχή ώρας ραντεβού} reject{Απορρίφθηκε πρόταση ραντεβού} confirm{Επιβεβαιώθηκε το ραντεβού} decline{Απορρίφθηκε το αίτημα ραντεβού} reschedule{Ζητήθηκε νέα ώρα ραντεβού} cancel{Ακυρώθηκε το ραντεβού} remind{Υπενθύμιση ραντεβού} elapse{Πέρασε η ώρα του ραντεβού} complete{Ολοκληρώθηκε το ραντεβού} no_show{Ο ασθενής δεν προσήλθε} close{Έκλεισε το ραντεβού} expire{Έληξε το αίτημα ραντεβού} conflict{Δεν ήταν δυνατή η εφαρμογή της ενημέρωσης ραντεβού} other{Ενημερώθηκε το ραντεβού}}",
+  "openAppointmentRequest": "Άνοιγμα αιτήματος",
+  "appointmentTitle": "Ραντεβού",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

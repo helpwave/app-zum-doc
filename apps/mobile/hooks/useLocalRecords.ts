@@ -22,10 +22,8 @@ import {
 import {
   addMedication,
   addSavedDoctor,
-  cancelAppointmentRecord,
   cancelPrescriptionRecord,
   cancelReferralRecord,
-  createAppointmentRecord,
   createPrescriptionRecord,
   createReferralRecord,
   readAppointment,
@@ -41,6 +39,8 @@ import {
   removeSavedDoctor,
   savePatientProfile,
 } from "@/lib/database/records"
+import { sendAppointmentAction, sendAppointmentRequest } from "@/lib/appointments/commands"
+import type { AppointmentCommand } from "@app-zum-doc/core/api"
 
 const profileKey = ["local", "profile"] as const
 const medicationKey = ["local", "medications"] as const
@@ -185,16 +185,15 @@ export function useAppointment(props: {
     queryKey: [...requestKey, "appointment", props.parameters?.appointmentId ?? ""],
     enabled: props.parameters !== undefined && props.enabled !== false,
     queryFn: () => readAppointment(props.parameters?.appointmentId ?? ""),
+    refetchInterval: 2000,
   })
 }
 
 export function useCreateAppointment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ input, locale }: { input: CreateAppointmentInput, locale: AppLocale }) => {
-      const appointment = await createAppointmentRecord(input, locale)
-      recordedAlert(locale)
-      return appointment
+    mutationFn: async ({ input }: { input: CreateAppointmentInput, locale: AppLocale }) => {
+      return sendAppointmentRequest(input)
     },
     onSuccess: async (appointment: Appointment) => {
       queryClient.setQueryData([...requestKey, "appointment", appointment.id], appointment)
@@ -206,10 +205,22 @@ export function useCreateAppointment() {
 export function useCancelAppointment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ appointmentId, locale }: { appointmentId: string, locale: AppLocale }) => {
-      const appointment = await cancelAppointmentRecord(appointmentId)
-      recordedAlert(locale)
-      return appointment
+    mutationFn: async ({ appointmentId }: { appointmentId: string, locale: AppLocale }) => {
+      const appointment = await readAppointment(appointmentId)
+      return sendAppointmentAction(appointment, { t: "appt.cancel" })
+    },
+    onSuccess: async (appointment: Appointment) => {
+      queryClient.setQueryData([...requestKey, "appointment", appointment.id], appointment)
+      await queryClient.invalidateQueries({ queryKey: requestKey })
+    },
+  })
+}
+
+export function useAppointmentAction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ appointment, command }: { appointment: Appointment, command: AppointmentCommand }) => {
+      return sendAppointmentAction(appointment, command)
     },
     onSuccess: async (appointment: Appointment) => {
       queryClient.setQueryData([...requestKey, "appointment", appointment.id], appointment)

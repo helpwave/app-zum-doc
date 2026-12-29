@@ -48,7 +48,9 @@
   "patientNumber": "Patienten-Nr. {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Name",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Möchten Sie {name} wirklich löschen?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Neuen Patienten anlegen",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Blockiert",
   "dashboardWelcomeMorning": "Guten Morgen, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Hallo, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Guten Tag, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Guten Abend, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Hallo, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Das braucht heute Aufmerksamkeit in Ihrer Praxis.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Sportmedizin",
   "specializationStrabologie": "Strabologie",
   "specializationSuchtmedizinischeGrundversorgung": "Suchtmedizinische Grundversorgung",
-  "specializationTropenmedizin": "Tropenmedizin"
+  "specializationTropenmedizin": "Tropenmedizin",
+  "statusOffered": "Angeboten",
+  "statusRescheduleRequested": "Verschiebung angefragt",
+  "statusElapsed": "Vergangen",
+  "statusDeclined": "Abgelehnt",
+  "statusNoShow": "Nicht erschienen",
+  "statusExpired": "Abgelaufen",
+  "statusClosed": "Geschlossen",
+  "actionOffer": "Termine anbieten",
+  "actionRemind": "Erinnerung senden",
+  "actionNoShow": "Als nicht erschienen markieren",
+  "actionKeepAppointment": "Termin behalten",
+  "offerSlot": "Termin",
+  "startAppointment": "Termin starten",
+  "appointmentChatUpdate": "{command, select, request{Termin angefragt} offer{Terminvorschläge gesendet} accept{Terminvorschlag angenommen} reject{Terminvorschlag abgelehnt} confirm{Termin bestätigt} decline{Terminanfrage abgelehnt} reschedule{Neuer Termin angefragt} cancel{Termin storniert} remind{Terminerinnerung} elapse{Terminzeit vergangen} complete{Termin abgeschlossen} no_show{Patient nicht erschienen} close{Termin geschlossen} expire{Terminanfrage abgelaufen} conflict{Terminaktualisierung konnte nicht übernommen werden} other{Termin aktualisiert}}",
+  "openAppointmentRequest": "Anfrage öffnen",
+  "appointmentTitle": "Termin",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

@@ -11,11 +11,14 @@ import {
   ChatThreadHeader
 } from '@helpwave/hightide'
 import {
+  appointmentCommandTypeOf,
+  appointmentRequestEnvelopeOf,
   formatDateDivider,
   formatMessageTime,
   showsReadReceipt,
   toAppLocale,
-  type Message
+  type Message,
+  type StructuredCardMessage
 } from '@app-zum-doc/core/api'
 import {
   useMarkPracticeConversationRead,
@@ -30,6 +33,37 @@ import { Page, QueryState } from '@/components/layout/Page'
 import { BackIconButton } from '@/components/layout/back-icon-button'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
 import titleWrapper from '@/utils/titleWrapper'
+
+function appointmentCardOf(message: Message): Message {
+  if (message.type === 'card') {
+    return message
+  }
+  if (message.type !== 'text') {
+    return message
+  }
+  const envelope = appointmentRequestEnvelopeOf(message.body)
+  const command = envelope?.command ?? (
+    appointmentCommandTypeOf(message.body) != null ? message.body : null
+  )
+  if (command == null) {
+    return message
+  }
+  const card: StructuredCardMessage = {
+    id: message.id,
+    type: 'card',
+    time: message.time,
+    direction: message.direction,
+    status: message.status,
+    kind: 'appointment',
+    title: '',
+    subtitle: '',
+    primary: '',
+    detail: '',
+    requestId: envelope?.requestId,
+    command,
+  }
+  return card
+}
 
 function latestMessageIdForRequest(
   messages: Message[],
@@ -97,7 +131,7 @@ const ChatThreadPage: NextPage = () => {
   }, [conversationId, markRead])
 
   useEffect(() => {
-    const messages = messagesQuery.data
+    const messages = messagesQuery.data?.map(appointmentCardOf)
     if (!messages) {
       return
     }
@@ -149,7 +183,7 @@ const ChatThreadPage: NextPage = () => {
             className="flex-1 min-h-0"
             autoScroll={requestId == null}
           >
-            {(messagesQuery.data ?? []).map((message) => {
+            {(messagesQuery.data ?? []).map(appointmentCardOf).map((message) => {
               if (message.type === 'date') {
                 return (
                   <ChatDateDivider key={message.id} data-message-id={message.id}>

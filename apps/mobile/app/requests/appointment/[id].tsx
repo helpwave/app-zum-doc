@@ -4,7 +4,7 @@ import { QueryState } from "@/components/query-state"
 import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { parseIsoDate, formatPatientDateOfBirth, patientProfileFullName, toAppLocale } from "@app-zum-doc/core/api"
-import { useAppointment, useCancelAppointment, usePatientProfileById } from "@/hooks/useLocalRecords"
+import { useAppointment, useAppointmentAction, useCancelAppointment, usePatientProfileById } from "@/hooks/useLocalRecords"
 import {
   Button,
   Card,
@@ -39,6 +39,7 @@ export default function AppointmentDetailScreen() {
     parameters: appointmentId === null ? undefined : { appointmentId, locale } 
   })
   const cancelAppointment = useCancelAppointment()
+  const appointmentAction = useAppointmentAction()
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
   const appointment = appointmentQuery.data
   const profileQuery = usePatientProfileById({
@@ -239,19 +240,74 @@ export default function AppointmentDetailScreen() {
                 ) : null}
               </View>
 
-              {appointment.status !== "cancelled" ? (
+              {appointment.status === "offered" ? (
+                <View style={{ gap: theme.spacing.md }}>
+                  {(appointment.slots ?? []).map((slot) => (
+                    <Button
+                      key={slot.id}
+                      isProcessing={appointmentAction.isPending}
+                      onPress={() => {
+                        void appointmentAction.mutateAsync({
+                          appointment,
+                          command: { t: "appt.accept", slot: slot.id },
+                        })
+                      }}
+                    >
+                      {t("acceptAppointmentSlot", {
+                        time: new Date(slot.start).toLocaleString(locale, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }),
+                      })}
+                    </Button>
+                  ))}
+                  <Button
+                    variant="tonal"
+                    isProcessing={appointmentAction.isPending}
+                    onPress={() => {
+                      void appointmentAction.mutateAsync({
+                        appointment,
+                        command: { t: "appt.reject" },
+                      })
+                    }}
+                  >
+                    {t("rejectAppointmentOffer")}
+                  </Button>
+                </View>
+              ) : null}
+
+              {appointment.status === "confirmed" ? (
                 <Button
-                  color={theme.colors.negative}
                   variant="tonal"
-                  isProcessing={cancelAppointment.isPending}
+                  isProcessing={appointmentAction.isPending}
                   onPress={() => {
-                    setCancelConfirmOpen(true)
+                    void appointmentAction.mutateAsync({
+                      appointment,
+                      command: { t: "appt.reschedule", reason: appointment.note || "Reschedule" },
+                    })
                   }}
                   style={{ alignSelf: "flex-end" }}
                 >
-                  {t("cancelAppointmentRequest")}
+                  {t("rescheduleAppointment")}
                 </Button>
               ) : null}
+
+              {appointment.status === "requested"
+                || appointment.status === "offered"
+                || appointment.status === "confirmed"
+                || appointment.status === "reschedule_requested" ? (
+                  <Button
+                    color={theme.colors.negative}
+                    variant="tonal"
+                    isProcessing={cancelAppointment.isPending}
+                    onPress={() => {
+                      setCancelConfirmOpen(true)
+                    }}
+                    style={{ alignSelf: "flex-end" }}
+                  >
+                    {t("cancelAppointmentRequest")}
+                  </Button>
+                ) : null}
             </View>
           </ScrollView>
         ) : null}

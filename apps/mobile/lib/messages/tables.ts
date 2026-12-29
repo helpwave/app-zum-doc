@@ -31,10 +31,21 @@ export type StoredChatMessage = {
   sequenceNumber: number
   epoch: number
   senderId: string
+  requestId?: string
+  requestType?: string
+  requestSequenceNumber?: number
+  command?: unknown
 }
 
 export type MessageTables = {
   saveText(metadata: MetadataInput, text: string): Promise<void>
+  saveRequest(
+    metadata: MetadataInput,
+    requestType: string,
+    requestId: string,
+    requestSequenceNumber: number,
+    command: unknown,
+  ): Promise<void>
   saveFailed(metadata: MetadataInput): Promise<void>
   saveAcknowledgement(
     metadata: MetadataInput,
@@ -85,6 +96,13 @@ type GroupAckRow = {
 export function createMemoryMessageTables(): MessageTables {
   const metadata = new Map<string, MetadataRow>()
   const texts = new Map<string, TextRow>()
+  const requests = new Map<string, {
+    text: string
+    requestType: string
+    requestId: string
+    requestSequenceNumber: number
+    command: unknown
+  }>()
   const acks = new Map<string, AckRow>()
   const pending = new Map<string, PendingOutgoing>()
   const members = new Map<string, MemberRow>()
@@ -102,7 +120,8 @@ export function createMemoryMessageTables(): MessageTables {
     const messages: StoredChatMessage[] = []
     for (const row of rows) {
       const text = texts.get(key(groupId, row.sequenceNumber))
-      if (text === undefined) {
+      const request = requests.get(key(groupId, row.sequenceNumber))
+      if (text === undefined && request === undefined) {
         continue
       }
       const groupAck = groupAcks.get(`${groupId}:${row.epoch}`)
@@ -119,26 +138,35 @@ export function createMemoryMessageTables(): MessageTables {
           : inRange && (groupAck.status === "received" || groupAck.status === "processed")
             ? "received"
             : row.senderId === localUser ? "sent" : "received",
-        text: text.text,
+        text: text?.text ?? request?.text ?? "",
         sequenceNumber: row.sequenceNumber,
         epoch: row.epoch,
         senderId: row.senderId,
+        requestId: request?.requestId,
+        requestType: request?.requestType,
+        requestSequenceNumber: request?.requestSequenceNumber,
+        command: request?.command,
       })
     }
     for (const row of pending.values()) {
       if (row.groupId !== groupId || row.type === "acknowledgement") {
         continue
       }
+      const envelope = row.type === "request" ? pendingRequestOf(row.payload) : null
       messages.push({
         id: row.id,
         sendAt: row.createdAt,
         receivedAt: row.createdAt,
         direction: "outgoing",
         status: "sending",
-        text: row.payload,
+        text: envelope == null ? row.payload : pendingCommandLabel(envelope.command),
         sequenceNumber: 0,
         epoch: 0,
         senderId: localUser,
+        requestId: envelope?.requestId,
+        requestType: envelope?.requestType,
+        requestSequenceNumber: envelope?.requestSequenceNumber,
+        command: envelope?.command,
       })
     }
     return messages
@@ -152,6 +180,20 @@ export function createMemoryMessageTables(): MessageTables {
         groupId: stored.groupId,
         sequenceNumber: stored.sequenceNumber,
         text,
+      })
+    },
+    async saveRequest(row, requestType, requestId, requestSequenceNumber, command) {
+      const stored = withSendAt({ ...row, type: "request" })
+      metadata.set(key(stored.groupId, stored.sequenceNumber), stored)
+      const label = command != null && typeof command === "object" && "t" in command
+        ? String((command as { t: unknown }).t)
+        : "request"
+      requests.set(key(stored.groupId, stored.sequenceNumber), {
+        text: label,
+        requestType,
+        requestId,
+        requestSequenceNumber,
+        command,
       })
     },
     async saveFailed(row) {
@@ -234,7 +276,11 @@ export function createMemoryMessageTables(): MessageTables {
         .filter((row) => row.groupId === groupId)
         .sort((left, right) => right.sequenceNumber - left.sequenceNumber)
       for (const row of rows) {
-        if (row.type === "acknowledgement" || texts.has(key(groupId, row.sequenceNumber))) {
+        if (
+          row.type === "acknowledgement"
+          || texts.has(key(groupId, row.sequenceNumber))
+          || requests.has(key(groupId, row.sequenceNumber))
+        ) {
           return row.sequenceNumber
         }
       }
@@ -253,7 +299,11 @@ export function createMemoryMessageTables(): MessageTables {
         }
       }
       const failed = rows
-        .filter((row) => row.type !== "acknowledgement" && !texts.has(key(groupId, row.sequenceNumber)))
+        .filter((row) => (
+          row.type !== "acknowledgement"
+          && !texts.has(key(groupId, row.sequenceNumber))
+          && !requests.has(key(groupId, row.sequenceNumber))
+        ))
         .map((row) => row.sequenceNumber)
       return { sequences, failed }
     },
@@ -274,7 +324,7 @@ export function createMemoryMessageTables(): MessageTables {
         if (row.type === "acknowledgement") {
           continue
         }
-        if (!texts.has(key(groupId, row.sequenceNumber))) {
+        if (!texts.has(key(groupId, row.sequenceNumber)) && !requests.has(key(groupId, row.sequenceNumber))) {
           status = "received-failed"
           break
         }
@@ -304,7 +354,7 @@ function withSendAt(metadata: MetadataInput): MetadataInput {
 }
 
 function readableType(type: string): boolean {
-  return type === "text" || type === "file" || type === "image"
+  return type === "text" || type === "file" || type === "image" || type === "request"
 }
 
 function unreadMetadata(
@@ -316,7 +366,7 @@ function unreadMetadata(
   if (row.senderId === localUser || !readableType(row.type)) {
     return false
   }
-  if (!texts.has(`${row.groupId}:${row.sequenceNumber}`)) {
+  if (row.type !== "request" && !texts.has(`${row.groupId}:${row.sequenceNumber}`)) {
     return false
   }
   const ack = memberAcks.get(`${row.groupId}:${row.epoch}:${localUser}`)
@@ -450,6 +500,42 @@ function groupStatusOf(status: string): string {
     return "received"
   }
   return "not-received"
+}
+
+function pendingCommandLabel(command: unknown): string {
+  if (command != null && typeof command === "object" && "t" in command) {
+    return String((command as { t: unknown }).t)
+  }
+  return "request"
+}
+
+function pendingRequestOf(payload: string): {
+  requestId: string,
+  requestType?: string,
+  requestSequenceNumber?: number,
+  command: unknown,
+} | null {
+  try {
+    const parsed = JSON.parse(payload) as {
+      requestId?: unknown,
+      requestType?: unknown,
+      requestSequenceNumber?: unknown,
+      command?: unknown,
+    }
+    if (typeof parsed.requestId !== "string" || parsed.command == null) {
+      return null
+    }
+    return {
+      requestId: parsed.requestId,
+      requestType: typeof parsed.requestType === "string" ? parsed.requestType : undefined,
+      requestSequenceNumber: typeof parsed.requestSequenceNumber === "number"
+        ? parsed.requestSequenceNumber
+        : undefined,
+      command: parsed.command,
+    }
+  } catch {
+    return null
+  }
 }
 
 function lowestGroupStatus(left: string, right: string): string {

@@ -48,7 +48,9 @@
   "patientNumber": "Paciente nº {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Nome",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Deseja realmente excluir {name}?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Adicionar novo paciente",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Bloqueado",
   "dashboardWelcomeMorning": "Bom dia, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Olá, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Boa tarde, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Boa noite, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Olá, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Veja o que precisa de atenção no seu consultório hoje.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Medicina do esporte",
   "specializationStrabologie": "Estrabologia",
   "specializationSuchtmedizinischeGrundversorgung": "Atenção básica em dependência química",
-  "specializationTropenmedizin": "Medicina tropical"
+  "specializationTropenmedizin": "Medicina tropical",
+  "statusOffered": "Oferecida",
+  "statusRescheduleRequested": "Remarcação solicitada",
+  "statusElapsed": "Decorrida",
+  "statusDeclined": "Recusada",
+  "statusNoShow": "Não compareceu",
+  "statusExpired": "Expirada",
+  "statusClosed": "Encerrada",
+  "actionOffer": "Oferecer horários",
+  "actionRemind": "Enviar lembrete",
+  "actionNoShow": "Marcar como falta",
+  "actionKeepAppointment": "Manter consulta",
+  "offerSlot": "Horário",
+  "startAppointment": "Iniciar consulta",
+  "appointmentChatUpdate": "{command, select, request{Consulta solicitada} offer{Horários de consulta oferecidos} accept{Horário de consulta aceito} reject{Oferta de consulta recusada} confirm{Consulta confirmada} decline{Solicitação de consulta recusada} reschedule{Novo horário solicitado} cancel{Consulta cancelada} remind{Lembrete de consulta} elapse{Horário da consulta decorrido} complete{Consulta concluída} no_show{Paciente não compareceu} close{Consulta encerrada} expire{Solicitação de consulta expirada} conflict{Não foi possível aplicar a atualização da consulta} other{Consulta atualizada}}",
+  "openAppointmentRequest": "Abrir solicitação",
+  "appointmentTitle": "Consulta",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

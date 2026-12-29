@@ -48,7 +48,9 @@
   "patientNumber": "Пациент № {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Имя",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Вы действительно хотите удалить пациента {name}?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Добавить нового пациента",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Заблокирован",
   "dashboardWelcomeMorning": "Доброе утро, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Здравствуйте, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Добрый день, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Добрый вечер, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Здравствуйте, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Вот что требует вашего внимания в практике сегодня.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Спортивная медицина",
   "specializationStrabologie": "Страбология",
   "specializationSuchtmedizinischeGrundversorgung": "Базовая наркологическая помощь",
-  "specializationTropenmedizin": "Тропическая медицина"
+  "specializationTropenmedizin": "Тропическая медицина",
+  "statusOffered": "Предложено",
+  "statusRescheduleRequested": "Запрошен перенос",
+  "statusElapsed": "Прошло",
+  "statusDeclined": "Отклонено",
+  "statusNoShow": "Неявка",
+  "statusExpired": "Истекло",
+  "statusClosed": "Закрыто",
+  "actionOffer": "Предложить время",
+  "actionRemind": "Отправить напоминание",
+  "actionNoShow": "Отметить неявку",
+  "actionKeepAppointment": "Оставить приём",
+  "offerSlot": "Время",
+  "startAppointment": "Создать приём",
+  "appointmentChatUpdate": "{command, select, request{Запрошен приём} offer{Предложены варианты времени} accept{Выбранное время принято} reject{Предложение отклонено} confirm{Приём подтверждён} decline{Запрос на приём отклонён} reschedule{Запрошено новое время} cancel{Приём отменён} remind{Напоминание о приёме} elapse{Время приёма прошло} complete{Приём завершён} no_show{Пациент не явился} close{Приём закрыт} expire{Срок запроса истёк} conflict{Не удалось применить обновление приёма} other{Приём обновлён}}",
+  "openAppointmentRequest": "Открыть запрос",
+  "appointmentTitle": "Приём",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

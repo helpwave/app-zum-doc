@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/router'
 import { Button, Card, SearchBar } from '@helpwave/hightide'
 import {
   type PatientRequestStatus,
@@ -22,20 +23,26 @@ export function RequestListView({
   description,
   includedStatuses,
   showKindCounts = false,
+  header,
 }: {
   kind?: PatientRequestType,
   title: string,
   description?: string,
   includedStatuses: PatientRequestStatus[],
   showKindCounts?: boolean,
+  header?: ReactNode,
 }) {
   const t = useAdministrationTranslation()
+  const router = useRouter()
   const { locale: localizationLocale } = useLocale()
   const locale = toAppLocale(localizationLocale)
   const [status, setStatus] = useState<PatientRequestStatus | undefined>(undefined)
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null)
+  const queryRequestId = typeof router.query['requestId'] === 'string'
+    ? router.query['requestId']
+    : null
   const requestsQuery = usePracticeRequests({
     parameters: {
       officeId: practiceOfficeId,
@@ -70,6 +77,14 @@ export function RequestListView({
 
   const activeStatus = status && includedStatuses.includes(status) ? status : undefined
 
+  useEffect(() => {
+    if (queryRequestId == null) {
+      return
+    }
+    setSelectedRequestId(queryRequestId)
+    setIsOpen(true)
+  }, [queryRequestId])
+
   return (
     <Page pageTitle={titleWrapper(title)}>
       <div className="flex-col-6 w-full">
@@ -77,6 +92,8 @@ export function RequestListView({
           <h1 className="typography-title-lg text-primary">{title}</h1>
           {description && <p className="text-description">{description}</p>}
         </div>
+
+        {header}
 
         {showKindCounts && (
           <div className="grid grid-cols-1 desktop:grid-cols-4 gap-4 w-full">
@@ -166,7 +183,12 @@ export function RequestListView({
       <RequestDetailDialog
         isOpen={isOpen}
         requestId={selectedRequestId}
-        onClose={() => setIsOpen(false)}
+        onClose={() => {
+          setIsOpen(false)
+          if (queryRequestId != null) {
+            void router.replace(router.pathname)
+          }
+        }}
       />
     </Page>
   )

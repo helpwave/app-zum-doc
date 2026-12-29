@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use crate::schema::{
     acknowledgement_messages, group_acknowledgements, group_members, member_acknowledgements, messages_metadata,
-    outgoing_messages, portal_runtime, text_messages,
+    outgoing_messages, portal_runtime, request_messages, text_messages,
 };
 
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
@@ -50,6 +50,9 @@ pub struct OutgoingRow {
 pub struct ChatRow {
     pub metadata: MetadataRow,
     pub text: Option<String>,
+    pub request_id: Option<String>,
+    pub request_type: Option<String>,
+    pub command: Option<Value>,
 }
 
 #[derive(Queryable, Selectable, Insertable, AsChangeset)]
@@ -235,6 +238,10 @@ impl MessageStore {
         insert_metadata(&mut connection, metadata).map(|_| ()).map_err(db_err)
     }
 
+    pub fn save_metadata(&self, metadata: &MetadataRow) -> Result<(), String> {
+        self.save_failed(metadata)
+    }
+
     pub fn save_text(
         &self,
         metadata: &MetadataRow,
@@ -331,9 +338,24 @@ impl MessageStore {
                 .first::<String>(&mut connection)
                 .optional()
                 .map_err(db_err)?;
+            let request = request_messages::table
+                .find((group_id, row.sequence_number))
+                .select((
+                    request_messages::request_id,
+                    request_messages::request_type,
+                    request_messages::command,
+                ))
+                .first::<(String, String, Value)>(&mut connection)
+                .optional()
+                .map_err(db_err)?;
             chats.push(ChatRow {
                 metadata: metadata_from(row),
-                text,
+                text: text.or_else(|| request.as_ref().and_then(|(_, _, command)| {
+                    command.get("t").and_then(Value::as_str).map(str::to_string)
+                })),
+                request_id: request.as_ref().map(|(request_id, _, _)| request_id.clone()),
+                request_type: request.as_ref().map(|(_, request_type, _)| request_type.clone()),
+                command: request.map(|(_, _, command)| command),
             });
         }
         Ok(chats)
@@ -373,7 +395,13 @@ impl MessageStore {
                 .first::<String>(&mut connection)
                 .optional()
                 .map_err(db_err)?;
-            if stored.is_none() {
+            let request = request_messages::table
+                .find((group_id, row.sequence_number))
+                .select(request_messages::request_id)
+                .first::<String>(&mut connection)
+                .optional()
+                .map_err(db_err)?;
+            if stored.is_none() && request.is_none() {
                 status = "received-failed".to_string();
                 break;
             }
@@ -588,24 +616,66 @@ impl MessageStore {
 }
 
 pub fn chat_json(row: &ChatRow, local_user: &str, status: &str) -> Value {
+    let direction = if row.metadata.sender_id == local_user { "outgoing" } else { "incoming" };
+    let time = json!({ "$date": millis_rfc3339(row.metadata.send_at.max(row.metadata.received_at)) });
+    if let (Some(request_id), Some(command)) = (&row.request_id, &row.command) {
+        return json!({
+            "id": format!("{}-{}", row.metadata.group_id, row.metadata.sequence_number),
+            "type": "card",
+            "kind": row.request_type.clone().unwrap_or_else(|| "appointment".to_string()),
+            "direction": direction,
+            "status": status,
+            "title": "",
+            "subtitle": "",
+            "primary": "",
+            "detail": "",
+            "requestId": request_id,
+            "command": command,
+            "time": time,
+        });
+    }
     json!({
         "id": format!("{}-{}", row.metadata.group_id, row.metadata.sequence_number),
         "type": "text",
-        "direction": if row.metadata.sender_id == local_user { "outgoing" } else { "incoming" },
+        "direction": direction,
         "status": status,
         "body": row.text.clone().unwrap_or_default(),
-        "time": { "$date": millis_rfc3339(row.metadata.send_at.max(row.metadata.received_at)) },
+        "time": time,
     })
 }
 
 pub fn pending_json(row: &OutgoingRow) -> Value {
+    let time = json!({ "$date": millis_rfc3339(row.created_at) });
+    if row.message_type == "request" {
+        if let Ok(payload) = serde_json::from_str::<Value>(&row.payload) {
+            if let (Some(request_id), Some(command)) = (
+                payload.get("requestId").and_then(Value::as_str),
+                payload.get("command"),
+            ) {
+                return json!({
+                    "id": row.id,
+                    "type": "card",
+                    "kind": payload.get("requestType").and_then(Value::as_str).unwrap_or("appointment"),
+                    "direction": "outgoing",
+                    "status": "sending",
+                    "title": "",
+                    "subtitle": "",
+                    "primary": "",
+                    "detail": "",
+                    "requestId": request_id,
+                    "command": command,
+                    "time": time,
+                });
+            }
+        }
+    }
     json!({
         "id": row.id,
         "type": "text",
         "direction": "outgoing",
         "status": "sending",
         "body": row.payload,
-        "time": { "$date": millis_rfc3339(row.created_at) },
+        "time": time,
     })
 }
 

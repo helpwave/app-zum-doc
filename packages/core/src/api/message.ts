@@ -61,6 +61,7 @@ export interface StructuredCardMessage extends MessageBase {
   primary: string,
   detail: string,
   requestId?: string,
+  command?: unknown,
   mainActionId?: string,
   selectedActionId?: string,
   actions?: {

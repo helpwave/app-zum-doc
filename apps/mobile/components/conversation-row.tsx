@@ -2,8 +2,11 @@ import {
   contactAvatarImage,
 } from "@/components/azd-avatar-image"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
+import { useAppTranslation } from "@/hooks/useAppTranslation"
 import {
+  appointmentChatCommandName,
   formatConversationPreviewTime,
+  isAppointmentChatPreview,
   toAppLocale,
   type ConversationPreview,
 } from "@app-zum-doc/core/api"
@@ -22,7 +25,11 @@ type ConversationRowProps = {
 export function ConversationRow({ conversation, onPress }: ConversationRowProps) {
   const user = conversation.user
   const lastMessage = conversation.lastMessage
+  const t = useAppTranslation()
   const { theme } = useAzdTheme()
+  const preview = isAppointmentChatPreview(lastMessage.preview)
+    ? t("appointmentChatUpdate", { command: appointmentChatCommandName(lastMessage.preview) })
+    : lastMessage.preview
   const { locale: localizationLocale } = useLocalization()
   const locale = toAppLocale(localizationLocale)
   const safeAreaInsets = useSafeAreaInsets()
@@ -36,7 +43,7 @@ export function ConversationRow({ conversation, onPress }: ConversationRowProps)
       }}
       title={user.name}
       timestamp={formatConversationPreviewTime(lastMessage.time, locale)}
-      preview={lastMessage.preview}
+      preview={preview}
       unreadCount={conversation.unreadCount}
       messageStatus={lastMessage.status}
       style={{

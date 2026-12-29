@@ -1,5 +1,9 @@
 import { useAzdTheme } from "@/hooks/useAzdTheme"
+import { useAppTranslation } from "@/hooks/useAppTranslation"
+import { hrefForRequest } from "@/lib/request-routes"
 import {
+  appointmentChatCommandName,
+  appointmentChatDetail,
   type StructuredCardMessage,
 } from "@app-zum-doc/core/api"
 import {
@@ -8,6 +12,7 @@ import {
   ThemedIcon,
   ThemedText,
 } from "@helpwave/hightide-native/components"
+import { useRouter } from "expo-router"
 import { CalendarDays } from "lucide-react-native"
 import { View } from "react-native"
 
@@ -22,11 +27,18 @@ export function StructuredCard({
   onAction,
   pendingActionIds = [],
 }: StructuredCardProps) {
+  const t = useAppTranslation()
+  const router = useRouter()
   const { theme } = useAzdTheme()
   const tonalPrimary = theme.semantics.coloringColorVariant({colorPair: theme.colors.primary, variant: "tonal"})
   const showActions =
     !message.selectedActionId && message.actions && message.actions.length > 0
   const hasPendingAction = pendingActionIds.length > 0
+  const update = t("appointmentChatUpdate", {
+    command: appointmentChatCommandName(message.command ?? message.title),
+  })
+  const detail = appointmentChatDetail(message.command) || message.detail
+  const requestId = message.requestId
 
   return (
     <ChatMessageBubble
@@ -35,7 +47,7 @@ export function StructuredCard({
     >
       <View style={{flexDirection: "column", gap: theme.spacing.md}}>
         <View style={{flexDirection: "row", alignItems: "center", gap: theme.spacing.md}}>
-          <View 
+          <View
             style={{
               backgroundColor: tonalPrimary.color,
               borderRadius: theme.borderRadius.md,
@@ -48,23 +60,26 @@ export function StructuredCard({
             <ThemedIcon color={tonalPrimary.onColor} icon={CalendarDays} size={theme.icongraphy.sizes.md}/>
           </View>
           <View style={{flexDirection: "column", gap: theme.spacing.xs}}>
-            <ThemedText style={{...theme.typography.body.lg, fontWeight: theme.fontWeights.semibold}}>{message.title}</ThemedText>
-            <ThemedText appearance="description">{message.subtitle}</ThemedText>
+            <ThemedText style={{...theme.typography.body.lg, fontWeight: theme.fontWeights.semibold}}>{t("appointmentTitle")}</ThemedText>
+            <ThemedText appearance="description">{update}</ThemedText>
           </View>
         </View>
-        <View style={{ gap: theme.spacing.xs }}>
-          <ThemedText
-            style={{
-              ...theme.typography.body.md,
-              fontWeight: theme.fontWeights.bold,
+        {detail.length > 0 && (
+          <ThemedText appearance="description" style={{ ...theme.typography.body.sm }}>
+            {detail}
+          </ThemedText>
+        )}
+        {requestId != null && requestId.length > 0 && (
+          <Button
+            color={theme.colors.primary}
+            variant="tonal"
+            onPress={() => {
+              router.push(hrefForRequest({ id: requestId, kind: "appointment" }))
             }}
           >
-            {message.primary}
-          </ThemedText>
-          <ThemedText appearance="description" style={{ ...theme.typography.body.sm }}>
-            {message.detail}
-          </ThemedText>
-        </View>
+            {t("openAppointmentRequest")}
+          </Button>
+        )}
         {showActions && (
           <View style={{flexDirection: "row", alignItems: "flex-end", gap: theme.spacing.md }}>
             {message.actions!.map((action) => {

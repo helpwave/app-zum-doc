@@ -8,6 +8,7 @@ import {
   memberAcknowledgements,
   messagesMetadata,
   outgoingMessages,
+  requestMessages,
   textMessages,
 } from "@/lib/database/schema"
 
@@ -34,6 +35,10 @@ export type StoredChatMessage = {
   sequenceNumber: number
   epoch: number
   senderId: string
+  requestId?: string
+  requestType?: string
+  requestSequenceNumber?: number
+  command?: unknown
 }
 
 export type PendingOutgoing = {
@@ -56,6 +61,25 @@ export async function saveTextMessage(metadata: MetadataInput, text: string): Pr
   }).onConflictDoNothing()
 }
 
+export async function saveRequestMessage(
+  metadata: MetadataInput,
+  requestType: string,
+  requestId: string,
+  requestSequenceNumber: number,
+  command: unknown,
+): Promise<void> {
+  const database = await getDatabase()
+  await database.insert(messagesMetadata).values(withSendAt({ ...metadata, type: "request" })).onConflictDoNothing()
+  await database.insert(requestMessages).values({
+    groupId: metadata.groupId,
+    sequenceNumber: metadata.sequenceNumber,
+    requestType,
+    requestId,
+    requestSequenceNumber,
+    command: JSON.stringify(command ?? {}),
+  }).onConflictDoNothing()
+}
+
 export async function saveFailedMessage(metadata: MetadataInput): Promise<void> {
   const database = await getDatabase()
   await database.insert(messagesMetadata).values(withSendAt(metadata)).onConflictDoNothing()
@@ -69,7 +93,7 @@ function withSendAt(metadata: MetadataInput): MetadataInput {
 }
 
 function readableType(type: string): boolean {
-  return type === "text" || type === "file" || type === "image"
+  return type === "text" || type === "file" || type === "image" || type === "request"
 }
 
 export async function saveAcknowledgementMessage(
@@ -165,6 +189,17 @@ export async function lastProcessedSequence(groupId: string): Promise<number> {
     if (textRows[0] !== undefined) {
       return row.sequenceNumber
     }
+    const requestRows = await database
+      .select()
+      .from(requestMessages)
+      .where(and(
+        eq(requestMessages.groupId, groupId),
+        eq(requestMessages.sequenceNumber, row.sequenceNumber),
+      ))
+      .limit(1)
+    if (requestRows[0] !== undefined) {
+      return row.sequenceNumber
+    }
   }
   return 0
 }
@@ -197,7 +232,18 @@ export async function missingMessages(groupId: string): Promise<{ sequences: num
         eq(textMessages.sequenceNumber, row.sequenceNumber),
       ))
       .limit(1)
-    if (textRows[0] === undefined) {
+    if (textRows[0] !== undefined) {
+      continue
+    }
+    const requestRows = await database
+      .select()
+      .from(requestMessages)
+      .where(and(
+        eq(requestMessages.groupId, groupId),
+        eq(requestMessages.sequenceNumber, row.sequenceNumber),
+      ))
+      .limit(1)
+    if (requestRows[0] === undefined) {
       failed.push(row.sequenceNumber)
     }
   }
@@ -256,7 +302,17 @@ export async function readLastMessages(groupId: string, localUser: string): Prom
         eq(textMessages.sequenceNumber, row.sequenceNumber),
       ))
       .limit(1)
-    if (textRows[0] === undefined) {
+    const requestRows = textRows[0] === undefined
+      ? await database
+        .select()
+        .from(requestMessages)
+        .where(and(
+          eq(requestMessages.groupId, groupId),
+          eq(requestMessages.sequenceNumber, row.sequenceNumber),
+        ))
+        .limit(1)
+      : []
+    if (textRows[0] === undefined && requestRows[0] === undefined) {
       continue
     }
     const cache = await database
@@ -281,10 +337,14 @@ export async function readLastMessages(groupId: string, localUser: string): Prom
         : inRange && (groupAck.status === "received" || groupAck.status === "processed")
           ? "received"
           : row.senderId === localUser ? "sent" : "received",
-      text: textRows[0]?.text ?? "",
+      text: textRows[0]?.text ?? commandLabel(requestRows[0]?.command),
       sequenceNumber: row.sequenceNumber,
       epoch: row.epoch,
       senderId: row.senderId,
+      requestId: requestRows[0]?.requestId,
+      requestType: requestRows[0]?.requestType,
+      requestSequenceNumber: requestRows[0]?.requestSequenceNumber,
+      command: parseCommand(requestRows[0]?.command),
     })
   }
   const pending = await pendingForGroup(groupId)
@@ -292,16 +352,21 @@ export async function readLastMessages(groupId: string, localUser: string): Prom
     if (row.type === "acknowledgement") {
       continue
     }
+    const envelope = row.type === "request" ? parsePendingRequest(row.payload) : null
     messages.push({
       id: row.id,
       sendAt: row.createdAt,
       receivedAt: row.createdAt,
       direction: "outgoing",
       status: "sending",
-      text: row.payload,
+      text: envelope == null ? row.payload : commandLabelFromUnknown(envelope.command),
       sequenceNumber: 0,
       epoch: 0,
       senderId: localUser,
+      requestId: envelope?.requestId,
+      requestType: envelope?.requestType,
+      requestSequenceNumber: envelope?.requestSequenceNumber,
+      command: envelope?.command,
     })
   }
   return messages
@@ -348,7 +413,18 @@ export async function unackedRange(
         eq(textMessages.sequenceNumber, row.sequenceNumber),
       ))
       .limit(1)
-    if (textRows[0] === undefined) {
+    if (textRows[0] !== undefined) {
+      continue
+    }
+    const requestRows = await database
+      .select()
+      .from(requestMessages)
+      .where(and(
+        eq(requestMessages.groupId, groupId),
+        eq(requestMessages.sequenceNumber, row.sequenceNumber),
+      ))
+      .limit(1)
+    if (requestRows[0] === undefined) {
       status = "received-failed"
       break
     }
@@ -464,6 +540,57 @@ async function refreshGroupCache(groupId: string, epoch: number): Promise<void> 
       acknowledgedUntil: until,
     },
   })
+}
+
+function parseCommand(value: string | undefined): unknown {
+  if (value === undefined) {
+    return undefined
+  }
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+function commandLabel(value: string | undefined): string {
+  return commandLabelFromUnknown(parseCommand(value))
+}
+
+function commandLabelFromUnknown(command: unknown): string {
+  if (command != null && typeof command === "object" && "t" in command) {
+    return String((command as { t: unknown }).t)
+  }
+  return "request"
+}
+
+function parsePendingRequest(payload: string): {
+  requestId: string,
+  requestType?: string,
+  requestSequenceNumber?: number,
+  command: unknown,
+} | null {
+  try {
+    const parsed = JSON.parse(payload) as {
+      requestId?: unknown,
+      requestType?: unknown,
+      requestSequenceNumber?: unknown,
+      command?: unknown,
+    }
+    if (typeof parsed.requestId !== "string" || parsed.command == null) {
+      return null
+    }
+    return {
+      requestId: parsed.requestId,
+      requestType: typeof parsed.requestType === "string" ? parsed.requestType : undefined,
+      requestSequenceNumber: typeof parsed.requestSequenceNumber === "number"
+        ? parsed.requestSequenceNumber
+        : undefined,
+      command: parsed.command,
+    }
+  } catch {
+    return null
+  }
 }
 
 function memberStatus(status: string): string {
@@ -600,7 +727,10 @@ function unreadMetadata(
   if (!readableType(row.type) || row.senderId === localUser) {
     return false
   }
-  if (!texts.some((text) => text.groupId === row.groupId && text.sequenceNumber === row.sequenceNumber)) {
+  if (
+    row.type !== "request"
+    && !texts.some((text) => text.groupId === row.groupId && text.sequenceNumber === row.sequenceNumber)
+  ) {
     return false
   }
   const ack = localReads.find((item) => item.groupId === row.groupId && item.epoch === row.epoch)

@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Запрос на общение",
   "communicationRequestPendingMessage": "Запрос ещё обрабатывается или был отклонён.",
   "noTimeSlots": "На этот день нет свободного времени для приёма.",
-  "patientRequestStatus": "{status, select, requested{Запрошено} inProgress{В обработке} confirmed{Подтверждено} ready{Готово к получению} completed{Завершено} cancelled{Отменено} other{}}",
+  "patientRequestStatus": "{status, select, requested{Запрошено} inProgress{В обработке} confirmed{Подтверждено} ready{Готово к получению} completed{Завершено} cancelled{Отменено} offered{Предложено} reschedule_requested{Запрошен перенос} elapsed{Прошло} declined{Отклонено} no_show{Неявка} expired{Истекло} closed{Закрыто} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Причина направления",
   "referralReasonPlaceholder": "Опишите ваш запрос, чтобы мы могли как можно лучше спланировать ваш приём.",
   "cancelReferralConfirm": "Вы действительно хотите отменить этот запрос на направление?",
-  "loadingReferral": "Загрузка направления…"
+  "loadingReferral": "Загрузка направления…",
+  "appointmentChatRequired": "Сначала подтвердите чат с этой практикой, прежде чем отправлять запрос на приём.",
+  "acceptAppointmentSlot": "Принять {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Отклонить предложение",
+  "rescheduleAppointment": "Запросить другое время",
+  "appointmentChatUpdate": "{command, select, request{Запрошен приём} offer{Предложены варианты времени} accept{Выбранное время принято} reject{Предложение отклонено} confirm{Приём подтверждён} decline{Запрос на приём отклонён} reschedule{Запрошено новое время} cancel{Приём отменён} remind{Напоминание о приёме} elapse{Время приёма прошло} complete{Приём завершён} no_show{Пациент не явился} close{Приём закрыт} expire{Срок запроса истёк} conflict{Не удалось применить обновление приёма} other{Приём обновлён}}",
+  "openAppointmentRequest": "Открыть запрос",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

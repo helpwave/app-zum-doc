@@ -181,3 +181,41 @@ diesel::table! {
         relay_cursor -> Int8,
     }
 }
+
+diesel::table! {
+    request_messages (group_id, sequence_number) {
+        group_id -> Text,
+        sequence_number -> Int8,
+        request_type -> Text,
+        request_id -> Text,
+        request_sequence_number -> Int8,
+        command -> Jsonb,
+    }
+}
+
+diesel::table! {
+    appointment_request (id) {
+        id -> Text,
+        group_id -> Text,
+        request_sequence_number -> Int8,
+        status -> Text,
+        appointment_slot_id -> Nullable<Text>,
+    }
+}
+
+diesel::table! {
+    appointment_request_slots (id) {
+        id -> Text,
+        appointment_request_id -> Text,
+        start -> Timestamptz,
+        duration -> Nullable<Int4>,
+    }
+}
+
+diesel::allow_tables_to_appear_in_same_query!(
+    request_messages,
+    appointment_request,
+    appointment_request_slots,
+    messages_metadata,
+);
+
