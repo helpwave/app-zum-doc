@@ -48,7 +48,9 @@
   "patientNumber": "Nr. pacient {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Nume",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Sigur doriți să ștergeți {name}?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Adăugați un pacient nou",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Blocat",
   "dashboardWelcomeMorning": "Bună dimineața, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Bună ziua, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Bună ziua, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Bună seara, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Bună, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Iată ce necesită atenție astăzi în cabinetul dumneavoastră.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Medicină sportivă",
   "specializationStrabologie": "Strabologie",
   "specializationSuchtmedizinischeGrundversorgung": "Asistență de bază în adicții",
-  "specializationTropenmedizin": "Medicină tropicală"
+  "specializationTropenmedizin": "Medicină tropicală",
+  "statusOffered": "Propus",
+  "statusRescheduleRequested": "Reprogramare solicitată",
+  "statusElapsed": "Trecut",
+  "statusDeclined": "Respins",
+  "statusNoShow": "Neprezentare",
+  "statusExpired": "Expirat",
+  "statusClosed": "Închis",
+  "actionOffer": "Propuneți intervale",
+  "actionRemind": "Trimiteți un memento",
+  "actionNoShow": "Marcați neprezentarea",
+  "actionKeepAppointment": "Păstrați programarea",
+  "offerSlot": "Interval",
+  "startAppointment": "Porniți programarea",
+  "appointmentChatUpdate": "{command, select, request{Programare solicitată} offer{Au fost propuse ore de programare} accept{Ora de programare a fost acceptată} reject{Propunerea de programare a fost respinsă} confirm{Programare confirmată} decline{Solicitarea de programare a fost respinsă} reschedule{A fost solicitată o nouă oră} cancel{Programare anulată} remind{Reminder de programare} elapse{Ora programării a trecut} complete{Programare finalizată} no_show{Pacientul nu s-a prezentat} close{Programare închisă} expire{Solicitarea de programare a expirat} conflict{Actualizarea programării nu a putut fi aplicată} other{Programare actualizată}}",
+  "openAppointmentRequest": "Deschideți solicitarea",
+  "appointmentTitle": "Programare",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

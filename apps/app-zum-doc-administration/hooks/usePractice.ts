@@ -219,6 +219,43 @@ export function useUpdatePatientRequestStatus(
   })
 }
 
+type ApplyAppointmentCommandVariables = {
+  id?: string,
+  groupId?: string,
+  requestSequenceNumber?: number,
+  command: unknown,
+}
+
+export function useApplyAppointmentCommand(
+  options: MutationHookOptions<
+    PracticeRequest,
+    ApplyAppointmentCommandVariables
+  > = {}
+) {
+  const queryClient = useQueryClient()
+  const { onSuccess, ...rest } = options
+
+  return useMutation({
+    ...rest,
+    mutationFn: (variables: ApplyAppointmentCommandVariables) =>
+      portal.applyAppointmentCommand(portalBaseUrl(), variables),
+    onSuccess: async (...args) => {
+      const [request] = args
+      queryClient.setQueryData(
+        practiceKeys.request({ id: request.id }),
+        request
+      )
+      queryClient.setQueryData(
+        appointmentKeys.detail({ id: request.id }),
+        request
+      )
+      await queryClient.invalidateQueries({ queryKey: practiceKeys.all })
+      await queryClient.invalidateQueries({ queryKey: homeKeys.all })
+      await onSuccess?.(...args)
+    },
+  })
+}
+
 type UpdateDoctorsOfficeVariables = {
   officeId: string,
   input: UpdateDoctorsOfficeInput,

@@ -134,3 +134,30 @@ export const groupAcknowledgements = sqliteTable("group_acknowledgements", {
 }, (table) => [
   primaryKey({ columns: [table.groupId, table.epoch] }),
 ])
+
+export const requestMessages = sqliteTable("request_messages", {
+  groupId: text("group_id").notNull(),
+  sequenceNumber: integer("sequence_number").notNull(),
+  requestType: text("request_type").notNull(),
+  requestId: text("request_id").notNull(),
+  requestSequenceNumber: integer("request_sequence_number").notNull(),
+  command: text("command").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.groupId, table.sequenceNumber] }),
+])
+
+export const appointmentRequest = sqliteTable("appointment_request", {
+  id: text("id").primaryKey(),
+  groupId: text("group_id").notNull(),
+  requestSequenceNumber: integer("request_sequence_number").notNull(),
+  status: text("status").notNull(),
+  appointmentSlotId: text("appointment_slot_id"),
+})
+
+export const appointmentRequestSlots = sqliteTable("appointment_request_slots", {
+  id: text("id").primaryKey(),
+  appointmentRequestId: text("appointment_request_id").notNull(),
+  start: integer("start").notNull(),
+  duration: integer("duration"),
+})
+

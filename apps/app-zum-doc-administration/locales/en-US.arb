@@ -48,7 +48,9 @@
   "patientNumber": "Patient no. {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Name",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Do you really want to delete {name}?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Add a new patient",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Blocked",
   "dashboardWelcomeMorning": "Good morning, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Hello, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Good afternoon, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Good evening, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Hello, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Here is what needs attention in your practice today.",
@@ -150,7 +166,20 @@
   "statusReadyForPickup": "Ready for pickup",
   "statusCompleted": "Completed",
   "statusCancelled": "Cancelled",
+  "statusOffered": "Offered",
+  "statusRescheduleRequested": "Reschedule requested",
+  "statusElapsed": "Elapsed",
+  "statusDeclined": "Declined",
+  "statusNoShow": "No show",
+  "statusExpired": "Expired",
+  "statusClosed": "Closed",
   "actionConfirm": "Confirm appointment",
+  "actionOffer": "Offer slots",
+  "actionRemind": "Send reminder",
+  "actionNoShow": "Mark no-show",
+  "actionKeepAppointment": "Keep appointment",
+  "offerSlot": "Slot",
+  "startAppointment": "Start appointment",
   "actionReadyForPickup": "Mark ready for pickup",
   "actionComplete": "Complete",
   "actionCancel": "Cancel request",
@@ -407,5 +436,15 @@
   "specializationSportmedizin": "Sports medicine",
   "specializationStrabologie": "Strabology",
   "specializationSuchtmedizinischeGrundversorgung": "Addiction medicine basic care",
-  "specializationTropenmedizin": "Tropical medicine"
+  "specializationTropenmedizin": "Tropical medicine",
+  "appointmentChatUpdate": "{command, select, request{Appointment requested} offer{Appointment times offered} accept{Appointment time accepted} reject{Appointment offer declined} confirm{Appointment confirmed} decline{Appointment request declined} reschedule{New appointment time requested} cancel{Appointment cancelled} remind{Appointment reminder} elapse{Appointment time passed} complete{Appointment completed} no_show{Patient did not attend} close{Appointment closed} expire{Appointment request expired} conflict{Appointment update could not be applied} other{Appointment updated}}",
+  "openAppointmentRequest": "Open request",
+  "appointmentTitle": "Appointment",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

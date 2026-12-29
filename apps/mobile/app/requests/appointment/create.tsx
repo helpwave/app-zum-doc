@@ -1,4 +1,5 @@
 import { AppBar } from "@/components/app-bar"
+import { ConfirmationModal } from "@/components/confirmation-modal"
 import { DateInput } from "@/components/date-input"
 import { LabeledField } from "@/components/labeled-field"
 import { QueryState } from "@/components/query-state"
@@ -15,6 +16,11 @@ import {
 } from "@app-zum-doc/core/api"
 import { useDirectoryOffice, useSavedDirectoryOffices } from "@/hooks/useDirectoryOffice"
 import {
+  isRecentCommunicationRequest,
+  latestCommunicationRequest,
+} from "@/lib/database/communication-requests"
+import { practiceGroupId, requestCommunicationPermission } from "@/lib/mls/message-manager"
+import {
   useCreateAppointment,
   usePatientProfiles,
 } from "@/hooks/useLocalRecords"
@@ -25,6 +31,7 @@ import {
   Select,
   Switch,
   Textarea,
+  ThemedText,
 } from "@helpwave/hightide-native/components"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useLocalSearchParams, useRouter, type Href } from "expo-router"
@@ -95,6 +102,9 @@ export default function RequestAppointmentScreen() {
     }))
   }, [profilesQuery.data, t])
 
+  const [permissionOpen, setPermissionOpen] = useState(false)
+  const [permissionPending, setPermissionPending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
   const [form, setForm] = useState(() => applyAppointmentParams(
     {
       doctorId: initialDoctorId,
@@ -279,6 +289,10 @@ export default function RequestAppointmentScreen() {
             />
           </LabeledField>
 
+          {sendError != null && (
+            <ThemedText appearance="description">{sendError}</ThemedText>
+          )}
+
           <Button
             disabled={!canSubmit}
             isProcessing={createAppointment.isPending}
@@ -286,21 +300,35 @@ export default function RequestAppointmentScreen() {
               if (!form.date || !form.time || form.doctorId == null || form.profileId == null) {
                 return
               }
-              void createAppointment.mutateAsync({
-                locale,
-                input: {
-                  doctorsOfficeId: form.doctorId,
-                  profileId: form.profileId,
-                  date: form.date,
-                  time: form.time,
-                  isEmergency: form.isEmergency,
-                  note: form.note,
-                },
-              }).then((appointment) => {
-                router.replace({
-                  pathname: "/requests/appointment/[id]",
-                  params: { id: appointment.id },
-                } as Href)
+              const doctorId = form.doctorId
+              const officeName = officeQuery.data?.name ?? ""
+              setSendError(null)
+              void practiceGroupId(doctorId, officeName).then(async (groupId) => {
+                if (groupId == null || groupId.length === 0) {
+                  const latest = await latestCommunicationRequest(doctorId)
+                  setPermissionPending(latest != null && isRecentCommunicationRequest(latest))
+                  setPermissionOpen(true)
+                  return
+                }
+                try {
+                  const appointment = await createAppointment.mutateAsync({
+                    locale,
+                    input: {
+                      doctorsOfficeId: doctorId,
+                      profileId: form.profileId ?? "",
+                      date: form.date ?? "",
+                      time: form.time ?? "",
+                      isEmergency: form.isEmergency,
+                      note: form.note,
+                    },
+                  })
+                  router.replace({
+                    pathname: "/requests/appointment/[id]",
+                    params: { id: appointment.id },
+                  } as Href)
+                } catch (error) {
+                  setSendError(error instanceof Error ? error.message : t("sendAppointmentRequest"))
+                }
               })
             }}
             style={{alignSelf: "flex-end"}}
@@ -309,6 +337,19 @@ export default function RequestAppointmentScreen() {
           </Button>
         </ScrollView>
       </QueryState>
+      <ConfirmationModal
+        isOpen={permissionOpen}
+        onIsOpenChange={setPermissionOpen}
+        title={permissionPending ? t("communicationRequestPendingTitle") : t("communicationPermissionTitle")}
+        message={permissionPending ? t("communicationRequestPendingMessage") : t("appointmentChatRequired")}
+        confirmLabel={permissionPending ? undefined : t("askCommunicationPermission")}
+        cancelLabel={permissionPending ? undefined : t("cancel")}
+        onConfirm={() => {
+          if (!permissionPending && form.doctorId != null) {
+            void requestCommunicationPermission(form.doctorId, officeQuery.data?.name ?? "")
+          }
+        }}
+      />
     </KeyboardAvoidingView>
   )
 }

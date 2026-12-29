@@ -42,6 +42,27 @@ export function requestStatusLabel(
   if (status === 'completed') {
     return t('statusCompleted')
   }
+  if (status === 'offered') {
+    return t('statusOffered')
+  }
+  if (status === 'reschedule_requested') {
+    return t('statusRescheduleRequested')
+  }
+  if (status === 'elapsed') {
+    return t('statusElapsed')
+  }
+  if (status === 'declined') {
+    return t('statusDeclined')
+  }
+  if (status === 'no_show') {
+    return t('statusNoShow')
+  }
+  if (status === 'expired') {
+    return t('statusExpired')
+  }
+  if (status === 'closed') {
+    return t('statusClosed')
+  }
   return t('statusCancelled')
 }
 

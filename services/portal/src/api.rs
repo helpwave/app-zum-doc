@@ -14,6 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::Deserialize;
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, TimeZone, Utc};
+use rand::RngCore;
 use serde_json::{json, Map, Value};
 
 use crate::records::PortalRecords;
@@ -26,6 +27,7 @@ struct AppState {
 struct Store {
     records: PortalRecords,
     messages: crate::messages::MessageStore,
+    appointments: crate::appointments::AppointmentStore,
     raw: Value,
     inbox_key_id: String,
     inbox_public: [u8; 32],
@@ -48,6 +50,7 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| "postgres://portal:portal@127.0.0.1:5432/portal".to_string());
     let records = PortalRecords::connect(&database_url)?;
     let messages = crate::messages::MessageStore::connect(&database_url)?;
+    let appointments = crate::appointments::AppointmentStore::connect(&database_url)?;
     let key_store = crate::inbox_key_store_path()?;
     let inbox = crate::load_inbox_keys(&records, &key_store)?;
     let identity = crate::load_or_create_mls_identity(&key_store)?;
@@ -62,6 +65,7 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         store: Arc::new(Mutex::new(Store {
             records,
             messages,
+            appointments,
             raw,
             inbox_key_id,
             inbox_public,
@@ -295,6 +299,9 @@ async fn run_relay_queue(
         if let Err(err) = collect_incoming(&store, &mut session, &relay, portal_id).await {
             eprintln!("portal incoming: {err}");
         }
+        if let Err(err) = process_appointments(&store).await {
+            eprintln!("portal appointments: {err}");
+        }
         if let Err(err) = send_due_acknowledgements(&store).await {
             eprintln!("portal acknowledgement: {err}");
         }
@@ -386,6 +393,21 @@ async fn deliver_outgoing(
                     continue;
                 }
             }
+        } else if job.message_type == "request" {
+            let parsed: Value = serde_json::from_str(&job.payload).unwrap_or(Value::Null);
+            match session.seal_request(
+                &group,
+                parsed["requestType"].as_str().unwrap_or("appointment"),
+                parsed["requestId"].as_str().unwrap_or(""),
+                parsed["requestSequenceNumber"].as_i64().unwrap_or(0),
+                &parsed["command"],
+            ) {
+                Ok(sealed) => sealed,
+                Err(err) => {
+                    eprintln!("portal seal: {err}");
+                    continue;
+                }
+            }
         } else {
             match session.seal_text(&group, &job.payload) {
                 Ok(sealed) => sealed,
@@ -416,6 +438,19 @@ async fn deliver_outgoing(
                 &locked.portal_id,
                 parsed["status"].as_str().unwrap_or("processed"),
             )?;
+        } else if job.message_type == "request" {
+            let parsed: Value = serde_json::from_str(&job.payload).unwrap_or(Value::Null);
+            locked.messages.save_metadata(&metadata)?;
+            locked.appointments.save_request_message(&crate::appointments::RequestMessageRow {
+                group_id: job.group_id.clone(),
+                sequence_number: posted.sequence_number,
+                request_type: parsed["requestType"].as_str().unwrap_or("appointment").to_string(),
+                request_id: parsed["requestId"].as_str().unwrap_or("").to_string(),
+                request_sequence_number: parsed["requestSequenceNumber"].as_i64().unwrap_or(0),
+                command: parsed["command"].clone(),
+                received_at: metadata.received_at,
+                sender_id: metadata.sender_id.clone(),
+            })?;
         } else {
             locked.messages.save_text(&metadata, &job.payload)?;
         }
@@ -461,6 +496,39 @@ async fn collect_incoming(
                     &text,
                 )?;
                 locked.note_incoming_preview(&group, &text);
+                locked.processed_since_ack = locked.processed_since_ack.saturating_add(1);
+                locked.records.save(&locked.raw)?;
+            }
+            Ok(ee2e_message_relay::ApplicationMessage::Request {
+                request_type,
+                request_id,
+                request_sequence_number,
+                command,
+                send_at,
+            }) => {
+                let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+                locked.messages.save_metadata(&crate::messages::MetadataRow {
+                    group_id: group.clone(),
+                    sequence_number: item.sequence_number,
+                    epoch: item.epoch as i64,
+                    server_received_at: item.server_received_at,
+                    received_at,
+                    send_at: send_at as i64,
+                    sender_id: sender.clone(),
+                    message_type: "request".to_string(),
+                })?;
+                let preview = command.get("t").and_then(serde_json::Value::as_str).unwrap_or("request").to_string();
+                locked.appointments.save_request_message(&crate::appointments::RequestMessageRow {
+                    group_id: group.clone(),
+                    sequence_number: item.sequence_number,
+                    request_type,
+                    request_id,
+                    request_sequence_number,
+                    command,
+                    received_at,
+                    sender_id: sender,
+                })?;
+                locked.note_incoming_preview(&group, &preview);
                 locked.processed_since_ack = locked.processed_since_ack.saturating_add(1);
                 locked.records.save(&locked.raw)?;
             }
@@ -510,6 +578,13 @@ async fn collect_incoming(
     }
     let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
     locked.messages.save_relay_cursor(next)?;
+    Ok(())
+}
+
+async fn process_appointments(store: &Arc<Mutex<Store>>) -> Result<(), String> {
+    let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
+    locked.process_pending_appointments()?;
+    locked.run_appointment_timers()?;
     Ok(())
 }
 
@@ -670,6 +745,7 @@ impl Store {
             "fetchPracticeMessages" => self.messages(object_arg(args, 0)?),
             "markPracticeConversationRead" => self.mark_read(string_arg(args, 0)?),
             "sendPracticeMessage" => self.send_message(string_arg(args, 0)?, string_arg(args, 1)?),
+            "applyAppointmentCommand" => self.apply_appointment_command(object_arg(args, 0)?),
             _ => Err("unknown method".to_string()),
         }
     }
@@ -751,7 +827,7 @@ impl Store {
         let kind = optional_text(input, "kind");
         let status = optional_text(input, "status");
         let requests = self
-            .requests()
+            .listed_requests()?
             .into_iter()
             .filter(|request| request["doctorsOffice"]["id"].as_str() == Some(office_id))
             .filter(|request| kind.is_none() || request["kind"].as_str() == kind)
@@ -762,7 +838,7 @@ impl Store {
 
     fn practice_request(&self, input: &Map<String, Value>) -> Result<Value, String> {
         let id = text(input, "id");
-        self.requests()
+        self.listed_requests()?
             .into_iter()
             .find(|request| request["id"].as_str() == Some(id))
             .ok_or_else(|| "Anfrage nicht gefunden.".to_string())
@@ -1207,7 +1283,8 @@ impl Store {
         let patients = self.patients().clone();
         let insurers = self.raw["insurers"].clone();
         let requests = self
-            .requests()
+            .listed_requests()
+            .unwrap_or_default()
             .into_iter()
             .filter(|request| request["doctorsOffice"]["id"].as_str() == Some(office_id))
             .collect::<Vec<_>>();
@@ -1406,6 +1483,278 @@ impl Store {
         true
     }
 
+    fn process_pending_appointments(&mut self) -> Result<(), String> {
+        let pending = self.appointments.pending_patient_requests(&self.portal_id)?;
+        for item in pending {
+            self.handle_patient_appointment(&item)?;
+        }
+        Ok(())
+    }
+
+    fn handle_patient_appointment(&mut self, item: &crate::appointments::RequestMessageRow) -> Result<(), String> {
+        let command = crate::appointments::visible_command(&item.command);
+        if item.request_type != "appointment" {
+            self.appointments.mark_handled(&item.group_id, item.sequence_number)?;
+            return Ok(());
+        }
+        if !self.sender_is_conversation_patient(&item.group_id, &item.sender_id) {
+            self.queue_appointment_event(
+                &item.group_id,
+                &item.request_id,
+                item.request_sequence_number,
+                &json!({ "t": "appt.conflict", "reason": "sender is not the conversation patient" }),
+            );
+            self.appointments.mark_handled(&item.group_id, item.sequence_number)?;
+            return Ok(());
+        }
+        let current = self.appointments.load_case(&item.request_id)?;
+        if !crate::appointments::can_send_sequence(current.as_ref(), item.request_sequence_number, &command) {
+            self.queue_appointment_event(
+                &item.group_id,
+                &item.request_id,
+                current.as_ref().map(|case| case.request_sequence_number).unwrap_or(0),
+                &json!({ "t": "appt.conflict", "reason": "stale request sequence" }),
+            );
+            self.appointments.mark_handled(&item.group_id, item.sequence_number)?;
+            return Ok(());
+        }
+        let mut case = current.unwrap_or_else(|| crate::appointments::empty_case(&item.request_id, &item.group_id));
+        case.group_id = item.group_id.clone();
+        let now = unix_millis() as i64;
+        let appointments = self.appointments.clone();
+        let request_id = item.request_id.clone();
+        let applied = crate::appointments::apply_command(
+            &case,
+            &command,
+            crate::appointments::Actor::Patient,
+            now,
+            &|start, duration| appointments.slot_free(start, duration, &request_id).unwrap_or(false),
+        );
+        match applied {
+            Ok(ok) => {
+                self.appointments.save_case(&ok.next)?;
+                self.queue_appointment_event(
+                    &item.group_id,
+                    &item.request_id,
+                    ok.next.request_sequence_number,
+                    &command,
+                );
+            }
+            Err(reason) => {
+                self.queue_appointment_event(
+                    &item.group_id,
+                    &item.request_id,
+                    case.request_sequence_number,
+                    &json!({ "t": "appt.conflict", "reason": reason }),
+                );
+            }
+        }
+        self.appointments.mark_handled(&item.group_id, item.sequence_number)?;
+        Ok(())
+    }
+
+    fn apply_appointment_command(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
+        let command = input.get("command").cloned().unwrap_or(Value::Null);
+        let request_id = optional_text(input, "id")
+            .map(str::to_string)
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(new_appointment_id);
+        let group_id = optional_text(input, "groupId").unwrap_or("").to_string();
+        let current = self.appointments.load_case(&request_id)?;
+        let group = if group_id.is_empty() {
+            current.as_ref().map(|case| case.group_id.clone()).unwrap_or_default()
+        } else {
+            group_id
+        };
+        if group.is_empty() {
+            return Err("Die Unterhaltung fehlt.".to_string());
+        }
+        let sequence = input
+            .get("requestSequenceNumber")
+            .and_then(Value::as_i64)
+            .unwrap_or_else(|| current.as_ref().map(|case| case.request_sequence_number).unwrap_or(0));
+        if current.is_none() && sequence != 0 {
+            return Err("Der Termin wurde nicht gefunden.".to_string());
+        }
+        if let Some(case) = current.as_ref() {
+            if sequence != 0 && sequence != case.request_sequence_number && crate::appointments::command_type(&command) != "appt.cancel" {
+                return Err("Dieser Statuswechsel ist nicht möglich.".to_string());
+            }
+        }
+        let mut case = current.unwrap_or_else(|| crate::appointments::empty_case(&request_id, &group));
+        case.group_id = group.clone();
+        let now = unix_millis() as i64;
+        let appointments = self.appointments.clone();
+        let ignore = request_id.clone();
+        let applied = crate::appointments::apply_command(
+            &case,
+            &command,
+            crate::appointments::Actor::Practice,
+            now,
+            &|start, duration| appointments.slot_free(start, duration, &ignore).unwrap_or(false),
+        )
+        .map_err(|reason| reason)?;
+        self.appointments.save_case(&applied.next)?;
+        self.queue_appointment_event(&group, &request_id, applied.next.request_sequence_number, &command);
+        self.practice_request(&Map::from_iter([("id".to_string(), json!(request_id))]))
+    }
+
+    fn run_appointment_timers(&mut self) -> Result<(), String> {
+        let now = unix_millis() as i64;
+        for case in self.appointments.list_cases()? {
+            let Some(command) = crate::appointments::due_timer(&case, now) else {
+                continue;
+            };
+            let appointments = self.appointments.clone();
+            let ignore = case.id.clone();
+            let applied = crate::appointments::apply_command(
+                &case,
+                &command,
+                crate::appointments::Actor::Timer,
+                now,
+                &|start, duration| appointments.slot_free(start, duration, &ignore).unwrap_or(false),
+            );
+            if let Ok(ok) = applied {
+                self.appointments.save_case(&ok.next)?;
+                self.queue_appointment_event(&case.group_id, &case.id, ok.next.request_sequence_number, &command);
+            }
+        }
+        Ok(())
+    }
+
+    fn queue_appointment_event(&mut self, group_id: &str, request_id: &str, sequence: i64, command: &Value) {
+        let id = format!("{:020}-{}-{}", unix_millis(), group_id, request_id);
+        let payload = json!({
+            "requestType": "appointment",
+            "requestId": request_id,
+            "requestSequenceNumber": sequence,
+            "command": command,
+        });
+        let _ = self.messages.insert_pending(&crate::messages::OutgoingRow {
+            id: id.clone(),
+            group_id: group_id.to_string(),
+            message_type: "request".to_string(),
+            payload: payload.to_string(),
+            cipher: String::new(),
+            created_at: unix_millis() as i64,
+            state: "pending".to_string(),
+        });
+        let preview = command.get("t").and_then(Value::as_str).unwrap_or("request");
+        let time = tagged_now();
+        if let Some(conversations) = self.raw["conversations"].as_array_mut() {
+            for conversation in conversations {
+                if conversation["id"].as_str() == Some(group_id) {
+                    conversation["lastMessage"] = json!({
+                        "id": id,
+                        "preview": preview,
+                        "time": time,
+                        "direction": "outgoing",
+                        "status": "sent",
+                    });
+                }
+            }
+        }
+    }
+
+    fn sender_is_conversation_patient(&self, group_id: &str, sender_id: &str) -> bool {
+        self.conversations().iter().any(|conversation| {
+            conversation["id"].as_str() == Some(group_id)
+                && conversation["channel"]["device"].as_str() == Some(sender_id)
+        })
+    }
+
+    fn listed_requests(&self) -> Result<Vec<Value>, String> {
+        let mut requests = self
+            .requests()
+            .into_iter()
+            .filter(|request| request["kind"].as_str() != Some("appointment"))
+            .collect::<Vec<_>>();
+        for case in self.appointments.list_cases()? {
+            if let Some(request) = self.appointment_request_json(&case)? {
+                requests.push(request);
+            }
+        }
+        Ok(requests)
+    }
+
+    fn appointment_request_json(&self, case: &crate::appointments::AppointmentCase) -> Result<Option<Value>, String> {
+        let conversation = self
+            .conversations()
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(case.group_id.as_str()))
+            .cloned();
+        let Some(conversation) = conversation else {
+            return Ok(None);
+        };
+        let profile_id = conversation["user"]["id"].as_str().unwrap_or("").to_string();
+        let patient = self
+            .patients()
+            .iter()
+            .find(|patient| patient["id"].as_str() == Some(profile_id.as_str()))
+            .cloned()
+            .unwrap_or_else(|| json!({
+                "id": profile_id,
+                "firstName": conversation["user"]["name"].as_str().unwrap_or("Patient"),
+                "lastName": "",
+                "dateOfBirth": { "$date": "1990-01-01T00:00:00.000Z" },
+            }));
+        let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser");
+        let office = self.require_office(office_id)?;
+        let events = self.appointments.request_messages_for(&case.id)?;
+        let request_command = events.iter().find_map(|event| {
+            let command = crate::appointments::visible_command(&event.command);
+            if crate::appointments::command_type(&command) == "appt.request" {
+                Some(command)
+            } else {
+                None
+            }
+        });
+        let slot = case
+            .appointment_slot_id
+            .as_ref()
+            .and_then(|id| case.slots.iter().find(|slot| slot.id == *id))
+            .or_else(|| case.slots.first());
+        let start = slot.map(|item| item.start).unwrap_or(case.last_event_at);
+        let local = Local.timestamp_millis_opt(start).single().unwrap_or_else(Local::now);
+        let date = local.format("%Y-%m-%d").to_string();
+        let time = local.format("%H:%M").to_string();
+        let reason = request_command
+            .as_ref()
+            .and_then(|command| command.get("reason").and_then(Value::as_str))
+            .unwrap_or("")
+            .to_string();
+        let kind = request_command
+            .as_ref()
+            .and_then(|command| command.get("kind").and_then(Value::as_str))
+            .unwrap_or("checkup");
+        Ok(Some(json!({
+            "id": case.id,
+            "kind": "appointment",
+            "status": case.status.clone().unwrap_or_else(|| "requested".to_string()),
+            "title": "appointmentRequest",
+            "profileId": profile_id,
+            "date": date,
+            "time": time,
+            "isEmergency": kind == "emergency",
+            "note": reason,
+            "groupId": case.group_id,
+            "requestSequenceNumber": case.request_sequence_number,
+            "appointmentSlotId": case.appointment_slot_id,
+            "slots": case.slots.iter().map(|slot| json!({
+                "id": slot.id,
+                "start": millis_rfc3339_utc(slot.start),
+                "duration": slot.duration,
+            })).collect::<Vec<_>>(),
+            "doctorsOffice": office,
+            "patient": {
+                "id": patient["id"].clone(),
+                "firstName": patient["firstName"].clone(),
+                "lastName": patient["lastName"].clone(),
+                "dateOfBirth": patient["dateOfBirth"].clone(),
+            },
+        })))
+    }
+
     fn queue_outgoing(&mut self, conversation_id: &str, body: &str) {
         let id = format!("{:020}-{}", unix_millis(), conversation_id);
         let _ = self.messages.insert_pending(&crate::messages::OutgoingRow {
@@ -1593,7 +1942,14 @@ fn unread_count(conversation: &Value) -> u64 {
 }
 
 fn is_open(status: &str) -> bool {
-    status != "completed" && status != "cancelled"
+    !matches!(status, "completed" | "cancelled" | "declined" | "no_show" | "expired" | "closed")
+}
+
+fn millis_rfc3339_utc(millis: i64) -> String {
+    Utc.timestamp_millis_opt(millis)
+        .single()
+        .unwrap_or_else(Utc::now)
+        .to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 fn can_transition(kind: &str, from: &str, to: &str) -> bool {
@@ -1713,6 +2069,32 @@ fn unix_millis() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis())
         .unwrap_or(0)
+}
+
+fn new_appointment_id() -> String {
+    let mut bytes = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
+    )
 }
 
 fn listen_address() -> SocketAddr {

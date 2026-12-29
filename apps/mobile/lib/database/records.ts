@@ -22,6 +22,8 @@ import {
   formatReferralRequestTitle,
   toPatientProfileSummary,
 } from "@app-zum-doc/core/api"
+import { sendAppointmentAction, sendAppointmentRequest } from "@/lib/appointments/commands"
+import { readAppointmentCases, readStoredAppointment } from "@/lib/database/appointments"
 import { fetchDirectoryOffice } from "@/lib/directory"
 import { getDatabase } from "@/lib/database/client"
 import { decodeJson, encodeJson } from "@/lib/database/json"
@@ -154,7 +156,9 @@ export async function removeSavedDoctor(doctorsOfficeId: string): Promise<{ doct
 async function readStoredRequests(): Promise<StoredRequest[]> {
   const database = await getDatabase()
   const rows = await database.select().from(patientRequests).orderBy(desc(patientRequests.createdAt))
-  return rows.map((row) => decodeJson<StoredRequest>(row.body))
+  return rows
+    .map((row) => decodeJson<StoredRequest>(row.body))
+    .filter((stored) => stored.message.kind !== "appointment")
 }
 
 function requestBase(stored: StoredRequest): RequestBase {
@@ -224,9 +228,10 @@ function asRequest(stored: StoredRequest): Appointment | Prescription | Referral
 
 export async function readHomeSummary(): Promise<HomeSummary> {
   const requests = await readStoredRequests()
+  const appointments = await readAppointmentCases()
   return {
     myDoctors: [],
-    recentRequests: requests.map(asRequest),
+    recentRequests: [...appointments, ...requests.map(asRequest)],
   }
 }
 
@@ -255,10 +260,9 @@ async function insertRequest(
 
 export async function createAppointmentRecord(
   input: CreateAppointmentInput,
-  locale: AppLocale,
+  _locale: AppLocale,
 ): Promise<Appointment> {
-  const stored = await insertRequest({ kind: "appointment", request: input }, locale, "requested")
-  return asAppointment(stored)
+  return sendAppointmentRequest(input)
 }
 
 export async function createPrescriptionRecord(
@@ -288,7 +292,7 @@ async function readRequest(id: string): Promise<StoredRequest> {
 }
 
 export async function readAppointment(id: string): Promise<Appointment> {
-  return asAppointment(await readRequest(id))
+  return readStoredAppointment(id)
 }
 
 export async function readPrescription(id: string): Promise<Prescription> {
@@ -308,7 +312,8 @@ async function cancelRequest(id: string): Promise<StoredRequest> {
 }
 
 export async function cancelAppointmentRecord(id: string): Promise<Appointment> {
-  return asAppointment(await cancelRequest(id))
+  const appointment = await readStoredAppointment(id)
+  return sendAppointmentAction(appointment, { t: "appt.cancel" })
 }
 
 export async function cancelPrescriptionRecord(id: string): Promise<Prescription> {

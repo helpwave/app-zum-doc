@@ -1,4 +1,5 @@
 pub mod api;
+pub mod appointments;
 pub mod app_env;
 mod channel;
 pub mod board;
@@ -13,6 +14,7 @@ mod relay_http;
 mod schema;
 mod session;
 
+pub use appointments::AppointmentStore;
 pub use inbox_client::InboxClient;
 pub use messages::MessageStore;
 pub use records::PortalRecords;

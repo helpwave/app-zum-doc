@@ -48,7 +48,9 @@
   "patientNumber": "Patient n° {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Nom",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Voulez-vous vraiment supprimer {name} ?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Ajouter un nouveau patient",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Bloqué",
   "dashboardWelcomeMorning": "Bonjour, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Bonjour, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Bon après-midi, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Bonsoir, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Bonsoir, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Voici ce qui requiert votre attention aujourd’hui dans votre cabinet.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Médecine du sport",
   "specializationStrabologie": "Strabologie",
   "specializationSuchtmedizinischeGrundversorgung": "Prise en charge de base en addictologie",
-  "specializationTropenmedizin": "Médecine tropicale"
+  "specializationTropenmedizin": "Médecine tropicale",
+  "statusOffered": "Proposé",
+  "statusRescheduleRequested": "Report demandé",
+  "statusElapsed": "Passé",
+  "statusDeclined": "Refusé",
+  "statusNoShow": "Absence",
+  "statusExpired": "Expiré",
+  "statusClosed": "Clôturé",
+  "actionOffer": "Proposer des créneaux",
+  "actionRemind": "Envoyer un rappel",
+  "actionNoShow": "Marquer comme absent",
+  "actionKeepAppointment": "Conserver le rendez-vous",
+  "offerSlot": "Créneau",
+  "startAppointment": "Créer un rendez-vous",
+  "appointmentChatUpdate": "{command, select, request{Rendez-vous demandé} offer{Horaires de rendez-vous proposés} accept{Horaire de rendez-vous accepté} reject{Proposition de rendez-vous refusée} confirm{Rendez-vous confirmé} decline{Demande de rendez-vous refusée} reschedule{Nouvel horaire demandé} cancel{Rendez-vous annulé} remind{Rappel de rendez-vous} elapse{Heure du rendez-vous passée} complete{Rendez-vous terminé} no_show{Patient absent} close{Rendez-vous clôturé} expire{Demande de rendez-vous expirée} conflict{La mise à jour du rendez-vous n''a pas pu être appliquée} other{Rendez-vous mis à jour}}",
+  "openAppointmentRequest": "Ouvrir la demande",
+  "appointmentTitle": "Rendez-vous",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

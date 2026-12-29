@@ -73,6 +73,14 @@ export type ApplicationPayload =
     acknowledgedUntil: number;
     status: string;
     sendAt: number;
+  }
+  | {
+    type: "request";
+    requestType: string;
+    requestId: string;
+    requestSequenceNumber: number;
+    command: unknown;
+    sendAt: number;
   };
 
 export type IncomingApplication = {
@@ -99,7 +107,7 @@ export type FailedApplication = {
 export type OutgoingApplication = {
   id: string;
   groupId: string;
-  type: "text" | "acknowledgement";
+  type: "text" | "acknowledgement" | "request";
   payload: string;
   createdAt: number;
 };
@@ -116,6 +124,10 @@ export type ChatMessage = {
   text: string;
   direction: "incoming" | "outgoing";
   status: "sending" | "sent" | "received" | "read";
+  requestId?: string;
+  requestType?: string;
+  requestSequenceNumber?: number;
+  command?: unknown;
 };
 
 export type MissingMessages = {

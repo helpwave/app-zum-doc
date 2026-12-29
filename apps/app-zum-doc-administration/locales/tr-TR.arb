@@ -48,7 +48,9 @@
   "patientNumber": "Hasta no. {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Ad",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "{name} adlı hastayı silmek istediğinizden emin misiniz?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Yeni hasta ekle",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Engellendi",
   "dashboardWelcomeMorning": "Günaydın, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Merhaba, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "İyi günler, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "İyi akşamlar, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Merhaba, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Bugün muayenehanenizde ilgilenilmesi gerekenler.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Spor hekimliği",
   "specializationStrabologie": "Şaşılık",
   "specializationSuchtmedizinischeGrundversorgung": "Bağımlılık tıbbı temel bakımı",
-  "specializationTropenmedizin": "Tropikal tıp"
+  "specializationTropenmedizin": "Tropikal tıp",
+  "statusOffered": "Teklif edildi",
+  "statusRescheduleRequested": "Erteleme istendi",
+  "statusElapsed": "Süresi geçti",
+  "statusDeclined": "Reddedildi",
+  "statusNoShow": "Gelmedi",
+  "statusExpired": "Süresi doldu",
+  "statusClosed": "Kapatıldı",
+  "actionOffer": "Saat öner",
+  "actionRemind": "Hatırlatma gönder",
+  "actionNoShow": "Gelmedi olarak işaretle",
+  "actionKeepAppointment": "Randevuyu koru",
+  "offerSlot": "Saat",
+  "startAppointment": "Randevu başlat",
+  "appointmentChatUpdate": "{command, select, request{Randevu talep edildi} offer{Randevu saatleri teklif edildi} accept{Randevu saati kabul edildi} reject{Randevu teklifi reddedildi} confirm{Randevu onaylandı} decline{Randevu talebi reddedildi} reschedule{Yeni randevu saati istendi} cancel{Randevu iptal edildi} remind{Randevu hatırlatması} elapse{Randevu saati geçti} complete{Randevu tamamlandı} no_show{Hasta gelmedi} close{Randevu kapatıldı} expire{Randevu talebinin süresi doldu} conflict{Randevu güncellemesi uygulanamadı} other{Randevu güncellendi}}",
+  "openAppointmentRequest": "Talebi aç",
+  "appointmentTitle": "Randevu",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

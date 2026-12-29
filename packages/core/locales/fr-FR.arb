@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Demande de communication",
   "communicationRequestPendingMessage": "La demande est encore en cours de traitement ou a été refusée.",
   "noTimeSlots": "Aucun rendez-vous disponible ce jour-là.",
-  "patientRequestStatus": "{status, select, requested{Demandé} inProgress{En cours} confirmed{Confirmé} ready{Prêt à être retiré} completed{Terminé} cancelled{Annulé} other{}}",
+  "patientRequestStatus": "{status, select, requested{Demandé} inProgress{En cours} confirmed{Confirmé} ready{Prêt à être retiré} completed{Terminé} cancelled{Annulé} offered{Proposé} reschedule_requested{Report demandé} elapsed{Passé} declined{Refusé} no_show{Absence} expired{Expiré} closed{Clôturé} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Motif de l’orientation",
   "referralReasonPlaceholder": "Décrivez votre demande afin que nous puissions planifier votre rendez-vous au mieux.",
   "cancelReferralConfirm": "Voulez-vous vraiment annuler cette demande d’orientation ?",
-  "loadingReferral": "Chargement de l’orientation…"
+  "loadingReferral": "Chargement de l’orientation…",
+  "appointmentChatRequired": "Confirmez d’abord une discussion avec ce cabinet avant d’envoyer une demande de rendez-vous.",
+  "acceptAppointmentSlot": "Accepter {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Refuser la proposition",
+  "rescheduleAppointment": "Demander un autre horaire",
+  "appointmentChatUpdate": "{command, select, request{Rendez-vous demandé} offer{Horaires de rendez-vous proposés} accept{Horaire de rendez-vous accepté} reject{Proposition de rendez-vous refusée} confirm{Rendez-vous confirmé} decline{Demande de rendez-vous refusée} reschedule{Nouvel horaire demandé} cancel{Rendez-vous annulé} remind{Rappel de rendez-vous} elapse{Heure du rendez-vous passée} complete{Rendez-vous terminé} no_show{Patient absent} close{Rendez-vous clôturé} expire{Demande de rendez-vous expirée} conflict{La mise à jour du rendez-vous n''a pas pu être appliquée} other{Rendez-vous mis à jour}}",
+  "openAppointmentRequest": "Ouvrir la demande",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

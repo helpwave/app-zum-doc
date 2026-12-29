@@ -21,8 +21,12 @@ export function createMessageStorage(tables: MessageTables, localUserId: string)
         sendAt: message.sendAt,
         receivedAt: message.receivedAt,
         senderId: message.senderId,
-        type: "text",
+        type: message.requestId ? "request" : "text",
         text: message.text,
+        requestId: message.requestId,
+        requestType: message.requestType,
+        requestSequenceNumber: message.requestSequenceNumber,
+        command: message.command,
         direction: message.direction,
         status: message.status,
       }))
@@ -35,7 +39,7 @@ export function createMessageStorage(tables: MessageTables, localUserId: string)
       return rows.map((row) => ({
         id: row.id,
         groupId: row.groupId,
-        type: row.type === "acknowledgement" ? "acknowledgement" : "text",
+        type: row.type === "acknowledgement" || row.type === "request" ? row.type : "text",
         payload: row.payload,
         createdAt: row.createdAt,
       }))
@@ -114,6 +118,16 @@ async function persistIncoming(tables: MessageTables, message: IncomingApplicati
   }
   if (message.payload.type === "text") {
     await tables.saveText(metadata, message.payload.text)
+    return
+  }
+  if (message.payload.type === "request") {
+    await tables.saveRequest(
+      { ...metadata, type: "request" },
+      message.payload.requestType,
+      message.payload.requestId,
+      message.payload.requestSequenceNumber,
+      message.payload.command,
+    )
     return
   }
   throw new Error("Unsupported ApplicationMessageType")

@@ -6,11 +6,14 @@ import { requestStatusLabel, requestTypeLabel } from '@/lib/labels'
 type ChipColor = 'primary' | 'secondary' | 'positive' | 'warning' | 'negative' | 'neutral'
 
 export function statusChipColor(status: PatientRequestStatus): ChipColor {
-  if (status === 'cancelled') {
+  if (status === 'cancelled' || status === 'declined' || status === 'no_show' || status === 'expired') {
     return 'negative'
   }
-  if (status === 'requested' || status === 'inProgress') {
+  if (status === 'requested' || status === 'inProgress' || status === 'offered' || status === 'reschedule_requested') {
     return 'warning'
+  }
+  if (status === 'elapsed' || status === 'closed') {
+    return 'neutral'
   }
   return 'positive'
 }

@@ -48,7 +48,9 @@
   "patientNumber": "Patiëntnr. {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Naam",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "Weet u zeker dat u {name} wilt verwijderen?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Nieuwe patiënt toevoegen",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Geblokkeerd",
   "dashboardWelcomeMorning": "Goedemorgen, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Hallo, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Goedemiddag, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Goedenavond, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Hallo, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Dit vraagt vandaag aandacht in uw praktijk.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Sportgeneeskunde",
   "specializationStrabologie": "Strabologie",
   "specializationSuchtmedizinischeGrundversorgung": "Verslavingsgeneeskundige basiszorg",
-  "specializationTropenmedizin": "Tropengeneeskunde"
+  "specializationTropenmedizin": "Tropengeneeskunde",
+  "statusOffered": "Aangeboden",
+  "statusRescheduleRequested": "Verzetting aangevraagd",
+  "statusElapsed": "Verstreken",
+  "statusDeclined": "Afgewezen",
+  "statusNoShow": "Niet verschenen",
+  "statusExpired": "Verlopen",
+  "statusClosed": "Gesloten",
+  "actionOffer": "Tijden aanbieden",
+  "actionRemind": "Herinnering sturen",
+  "actionNoShow": "Markeren als niet verschenen",
+  "actionKeepAppointment": "Afspraak behouden",
+  "offerSlot": "Tijdslot",
+  "startAppointment": "Afspraak starten",
+  "appointmentChatUpdate": "{command, select, request{Afspraak aangevraagd} offer{Afspraaktijden aangeboden} accept{Afspraaktijd geaccepteerd} reject{Afspraakvoorstel afgewezen} confirm{Afspraak bevestigd} decline{Afspraakaanvraag afgewezen} reschedule{Nieuwe afspraaktijd aangevraagd} cancel{Afspraak geannuleerd} remind{Afspraakherinnering} elapse{Afspraaktijd verstreken} complete{Afspraak afgerond} no_show{Patiënt niet verschenen} close{Afspraak gesloten} expire{Afspraakaanvraag verlopen} conflict{Afspraakupdate kon niet worden toegepast} other{Afspraak bijgewerkt}}",
+  "openAppointmentRequest": "Aanvraag openen",
+  "appointmentTitle": "Afspraak",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

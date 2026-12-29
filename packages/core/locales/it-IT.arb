@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Richiesta di comunicazione",
   "communicationRequestPendingMessage": "La richiesta è ancora in elaborazione oppure è stata rifiutata.",
   "noTimeSlots": "Nessun appuntamento disponibile in questo giorno.",
-  "patientRequestStatus": "{status, select, requested{Richiesto} inProgress{In lavorazione} confirmed{Confermato} ready{Pronto per il ritiro} completed{Completato} cancelled{Annullato} other{}}",
+  "patientRequestStatus": "{status, select, requested{Richiesto} inProgress{In lavorazione} confirmed{Confermato} ready{Pronto per il ritiro} completed{Completato} cancelled{Annullato} offered{Proposto} reschedule_requested{Riprogrammazione richiesta} elapsed{Trascorso} declined{Rifiutato} no_show{Assente} expired{Scaduto} closed{Chiuso} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Motivo dell’impegnativa",
   "referralReasonPlaceholder": "Descriva la Sua richiesta, così potremo organizzare al meglio il Suo appuntamento.",
   "cancelReferralConfirm": "Desidera davvero annullare questa richiesta di impegnativa?",
-  "loadingReferral": "Caricamento impegnativa…"
+  "loadingReferral": "Caricamento impegnativa…",
+  "appointmentChatRequired": "Confermi prima una chat con questo studio prima di inviare una richiesta di appuntamento.",
+  "acceptAppointmentSlot": "Accetta {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Rifiuta proposta",
+  "rescheduleAppointment": "Richiedi un altro orario",
+  "appointmentChatUpdate": "{command, select, request{Appuntamento richiesto} offer{Orari di appuntamento proposti} accept{Orario di appuntamento accettato} reject{Proposta di appuntamento rifiutata} confirm{Appuntamento confermato} decline{Richiesta di appuntamento rifiutata} reschedule{Nuovo orario richiesto} cancel{Appuntamento annullato} remind{Promemoria appuntamento} elapse{Orario dell''appuntamento trascorso} complete{Appuntamento completato} no_show{Paziente assente} close{Appuntamento chiuso} expire{Richiesta di appuntamento scaduta} conflict{Impossibile applicare l''aggiornamento dell''appuntamento} other{Appuntamento aggiornato}}",
+  "openAppointmentRequest": "Apri richiesta",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

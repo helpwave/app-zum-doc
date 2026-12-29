@@ -24,6 +24,7 @@ import { QueryState } from '@/components/layout/Page'
 import { NavigationListTile } from '@/components/layout/navigation-list-tile'
 import { PatientDetailPanel } from '@/components/patients/patient-detail-panel'
 import { RequestStatusChip, RequestTypeChip } from '@/components/request-chips'
+import { AppointmentWorkflowActions } from '@/components/requests/appointment-workflow-actions'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
 import { statusActionLabel } from '@/lib/labels'
 import { practiceRequestTitle } from '@/lib/request-title'
@@ -133,7 +134,7 @@ export function RequestDetailDialog({
   const patient = pendingChat
     ? patients.find((item) => item.id === selectedPatientId)
     : patients.find((item) => item.id === request?.patient.id)
-  const nextStatuses = request && !pendingChat
+  const nextStatuses = request && !pendingChat && request.kind !== 'appointment'
     ? nextPatientRequestStatuses(request.kind, request.status)
     : []
 
@@ -280,6 +281,10 @@ export function RequestDetailDialog({
                         {t('acceptRequest')}
                       </Button>
                     </div>
+                  )}
+
+                  {request.kind === 'appointment' && isPracticeAppointment(request) && (
+                    <AppointmentWorkflowActions request={request} />
                   )}
 
                   {nextStatuses.length > 0 && (

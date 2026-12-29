@@ -137,6 +137,28 @@ async function openAppDatabase(): Promise<AppDatabase> {
       acknowledged_from INTEGER NOT NULL,
       acknowledged_until INTEGER NOT NULL,
       PRIMARY KEY (group_id, epoch)
+    );
+    CREATE TABLE IF NOT EXISTS request_messages (
+      group_id TEXT NOT NULL,
+      sequence_number INTEGER NOT NULL,
+      request_type TEXT NOT NULL,
+      request_id TEXT NOT NULL,
+      request_sequence_number INTEGER NOT NULL,
+      command TEXT NOT NULL,
+      PRIMARY KEY (group_id, sequence_number)
+    );
+    CREATE TABLE IF NOT EXISTS appointment_request (
+      id TEXT PRIMARY KEY NOT NULL,
+      group_id TEXT NOT NULL,
+      request_sequence_number INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      appointment_slot_id TEXT
+    );
+    CREATE TABLE IF NOT EXISTS appointment_request_slots (
+      id TEXT PRIMARY KEY NOT NULL,
+      appointment_request_id TEXT NOT NULL,
+      start INTEGER NOT NULL,
+      duration INTEGER
     )
   `)
   return drizzle(sqlite, { schema })

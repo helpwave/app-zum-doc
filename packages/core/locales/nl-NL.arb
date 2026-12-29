@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Communicatieverzoek",
   "communicationRequestPendingMessage": "Het verzoek wordt nog verwerkt of is afgewezen.",
   "noTimeSlots": "Geen afspraken op deze dag.",
-  "patientRequestStatus": "{status, select, requested{Aangevraagd} inProgress{In behandeling} confirmed{Bevestigd} ready{Klaar om op te halen} completed{Afgerond} cancelled{Geannuleerd} other{}}",
+  "patientRequestStatus": "{status, select, requested{Aangevraagd} inProgress{In behandeling} confirmed{Bevestigd} ready{Klaar om op te halen} completed{Afgerond} cancelled{Geannuleerd} offered{Aangeboden} reschedule_requested{Verzetting aangevraagd} elapsed{Verstreken} declined{Afgewezen} no_show{Niet verschenen} expired{Verlopen} closed{Gesloten} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Reden voor verwijzing",
   "referralReasonPlaceholder": "Beschrijf uw aanvraag, zodat wij uw afspraak zo goed mogelijk kunnen plannen.",
   "cancelReferralConfirm": "Weet u zeker dat u deze verwijzingsaanvraag wilt annuleren?",
-  "loadingReferral": "Verwijzing laden…"
+  "loadingReferral": "Verwijzing laden…",
+  "appointmentChatRequired": "Bevestig eerst een chat met deze praktijk voordat u een afspraak aanvraagt.",
+  "acceptAppointmentSlot": "{time} accepteren",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Aanbod afwijzen",
+  "rescheduleAppointment": "Andere tijd aanvragen",
+  "appointmentChatUpdate": "{command, select, request{Afspraak aangevraagd} offer{Afspraaktijden aangeboden} accept{Afspraaktijd geaccepteerd} reject{Afspraakvoorstel afgewezen} confirm{Afspraak bevestigd} decline{Afspraakaanvraag afgewezen} reschedule{Nieuwe afspraaktijd aangevraagd} cancel{Afspraak geannuleerd} remind{Afspraakherinnering} elapse{Afspraaktijd verstreken} complete{Afspraak afgerond} no_show{Patiënt niet verschenen} close{Afspraak gesloten} expire{Afspraakaanvraag verlopen} conflict{Afspraakupdate kon niet worden toegepast} other{Afspraak bijgewerkt}}",
+  "openAppointmentRequest": "Aanvraag openen",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

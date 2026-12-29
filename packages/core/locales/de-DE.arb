@@ -178,7 +178,7 @@
   "communicationRequestPendingTitle": "Kommunikationsanfrage",
   "communicationRequestPendingMessage": "Die Anfrage wird noch bearbeitet oder wurde abgelehnt.",
   "noTimeSlots": "Keine Termine an diesem Tag.",
-  "patientRequestStatus": "{status, select, requested{Angefragt} inProgress{In Bearbeitung} confirmed{Bestätigt} ready{Abholbereit} completed{Abgeschlossen} cancelled{Storniert} other{}}",
+  "patientRequestStatus": "{status, select, requested{Angefragt} inProgress{In Bearbeitung} confirmed{Bestätigt} ready{Abholbereit} completed{Abgeschlossen} cancelled{Storniert} offered{Angeboten} reschedule_requested{Verschiebung angefragt} elapsed{Vergangen} declined{Abgelehnt} no_show{Nicht erschienen} expired{Abgelaufen} closed{Geschlossen} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +216,25 @@
   "referralReason": "Grund für die Überweisung",
   "referralReasonPlaceholder": "Beschreiben Sie uns Ihr Anliegen, damit wir Ihren Termin optimal planen können.",
   "cancelReferralConfirm": "Möchten Sie diese Überweisungsanfrage wirklich stornieren?",
-  "loadingReferral": "Überweisung wird geladen…"
+  "loadingReferral": "Überweisung wird geladen…",
+  "appointmentChatRequired": "Bestätigen Sie zuerst einen Chat mit dieser Praxis, bevor Sie einen Termin anfragen.",
+  "acceptAppointmentSlot": "Termin {time} annehmen",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Angebot ablehnen",
+  "rescheduleAppointment": "Anderen Termin anfragen",
+  "appointmentChatUpdate": "{command, select, request{Termin angefragt} offer{Terminvorschläge gesendet} accept{Terminvorschlag angenommen} reject{Terminvorschlag abgelehnt} confirm{Termin bestätigt} decline{Terminanfrage abgelehnt} reschedule{Neuer Termin angefragt} cancel{Termin storniert} remind{Terminerinnerung} elapse{Terminzeit vergangen} complete{Termin abgeschlossen} no_show{Patient nicht erschienen} close{Termin geschlossen} expire{Terminanfrage abgelaufen} conflict{Terminaktualisierung konnte nicht übernommen werden} other{Termin aktualisiert}}",
+  "openAppointmentRequest": "Anfrage öffnen",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

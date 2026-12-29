@@ -8,7 +8,7 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use sha2::{Digest, Sha256};
-use ee2e_message_relay::{decode_application, encode_acknowledgement, encode_note, ApplicationMessage};
+use ee2e_message_relay::{decode_application, encode_acknowledgement, encode_note, encode_request, ApplicationMessage};
 use inbox_server::InboxEncryptedMessage;
 
 use crate::inbox_crypto::PairRequest;
@@ -164,7 +164,9 @@ impl PracticeSession {
     pub fn read_text(&mut self, group_id: &[u8], message: &[u8]) -> Result<String, SessionError> {
         match self.read_application(group_id, message)? {
             ApplicationMessage::Text { text, .. } => Ok(text),
-            ApplicationMessage::Acknowledgement { .. } => Err(SessionError::new("expected a text message")),
+            ApplicationMessage::Acknowledgement { .. } | ApplicationMessage::Request { .. } => {
+                Err(SessionError::new("expected a text message"))
+            }
         }
     }
 
@@ -181,6 +183,18 @@ impl PracticeSession {
 
     pub fn seal_text(&mut self, group_id: &[u8], text: &str) -> Result<Outgoing, SessionError> {
         let plain = encode_note(text).map_err(SessionError::new)?;
+        self.seal_plain(group_id, &plain)
+    }
+
+    pub fn seal_request(
+        &mut self,
+        group_id: &[u8],
+        request_type: &str,
+        request_id: &str,
+        request_sequence_number: i64,
+        command: &serde_json::Value,
+    ) -> Result<Outgoing, SessionError> {
+        let plain = encode_request(request_type, request_id, request_sequence_number, command).map_err(SessionError::new)?;
         self.seal_plain(group_id, &plain)
     }
 

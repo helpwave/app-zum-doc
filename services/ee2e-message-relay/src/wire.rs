@@ -143,7 +143,9 @@ pub fn encode_note(text: &str) -> Result<Vec<u8>, String> {
 pub fn decode_note(bytes: &[u8]) -> Result<String, String> {
     match decode_application(bytes)? {
         ApplicationMessage::Text { text, .. } => Ok(text),
-        ApplicationMessage::Acknowledgement { .. } => Err("unsupported note".to_string()),
+        ApplicationMessage::Acknowledgement { .. } | ApplicationMessage::Request { .. } => {
+            Err("unsupported note".to_string())
+        }
     }
 }
 
@@ -158,6 +160,13 @@ pub enum ApplicationMessage {
         acknowledged_from: i64,
         acknowledged_until: i64,
         status: String,
+        send_at: u64,
+    },
+    Request {
+        request_type: String,
+        request_id: String,
+        request_sequence_number: i64,
+        command: serde_json::Value,
         send_at: u64,
     },
 }
@@ -206,6 +215,62 @@ pub fn encode_acknowledgement(
     })
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct RequestBody {
+    t: String,
+    #[serde(rename = "requestType")]
+    request_type: String,
+    #[serde(rename = "requestId")]
+    request_id: String,
+    #[serde(rename = "requestSequenceNumber")]
+    request_sequence_number: i64,
+    command: serde_json::Value,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct RequestEnvelope {
+    v: u8,
+    #[serde(with = "serde_bytes")]
+    id: Vec<u8>,
+    ts: u64,
+    body: RequestBody,
+}
+
+pub fn encode_request(
+    request_type: &str,
+    request_id: &str,
+    request_sequence_number: i64,
+    command: &serde_json::Value,
+) -> Result<Vec<u8>, String> {
+    if !matches!(request_type, "appointment" | "prescription" | "transfer_refferal") {
+        return Err("request type is invalid".to_string());
+    }
+    if request_id.trim().is_empty() {
+        return Err("request id is invalid".to_string());
+    }
+    if request_sequence_number < 0 {
+        return Err("request sequence is invalid".to_string());
+    }
+    if !command.is_object() {
+        return Err("request command is invalid".to_string());
+    }
+    let mut id = vec![0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut id);
+    let ts = now_millis()?;
+    to_json(&RequestEnvelope {
+        v: 1,
+        id,
+        ts,
+        body: RequestBody {
+            t: "request".to_string(),
+            request_type: request_type.to_string(),
+            request_id: request_id.to_string(),
+            request_sequence_number,
+            command: command.clone(),
+        },
+    })
+}
+
 pub fn decode_application(bytes: &[u8]) -> Result<ApplicationMessage, String> {
     let value: serde_json::Value = from_json(bytes)?;
     let version = value.get("v").and_then(serde_json::Value::as_u64).unwrap_or(0);
@@ -248,6 +313,37 @@ pub fn decode_application(bytes: &[u8]) -> Result<ApplicationMessage, String> {
                 acknowledged_from,
                 acknowledged_until,
                 status,
+                send_at,
+            })
+        }
+        "request" => {
+            let body = value.get("body").ok_or_else(|| "unsupported note".to_string())?;
+            let request_type = body
+                .get("requestType")
+                .or_else(|| body.get("request_type"))
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| "unsupported note".to_string())?
+                .to_string();
+            let request_id = body
+                .get("requestId")
+                .or_else(|| body.get("request_id"))
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| "unsupported note".to_string())?
+                .to_string();
+            let request_sequence_number = body
+                .get("requestSequenceNumber")
+                .or_else(|| body.get("request_sequence_number"))
+                .and_then(serde_json::Value::as_i64)
+                .ok_or_else(|| "unsupported note".to_string())?;
+            let command = body
+                .get("command")
+                .cloned()
+                .ok_or_else(|| "unsupported note".to_string())?;
+            Ok(ApplicationMessage::Request {
+                request_type,
+                request_id,
+                request_sequence_number,
+                command,
                 send_at,
             })
         }
@@ -329,7 +425,9 @@ mod tests {
         assert_eq!(decode_note(&bytes).unwrap(), "hello");
         match decode_application(&bytes).unwrap() {
             ApplicationMessage::Text { text, .. } => assert_eq!(text, "hello"),
-            ApplicationMessage::Acknowledgement { .. } => panic!("expected text"),
+            ApplicationMessage::Acknowledgement { .. } | ApplicationMessage::Request { .. } => {
+                panic!("expected text")
+            }
         }
         let json = serde_json::to_value(decode_application(&bytes).unwrap()).unwrap();
         assert_eq!(json["type"], "text");
@@ -351,7 +449,9 @@ mod tests {
                 assert_eq!(acknowledged_until, 4);
                 assert_eq!(status, "processed");
             }
-            ApplicationMessage::Text { .. } => panic!("expected acknowledgement"),
+            ApplicationMessage::Text { .. } | ApplicationMessage::Request { .. } => {
+                panic!("expected acknowledgement")
+            }
         }
     }
 
@@ -362,7 +462,30 @@ mod tests {
             ApplicationMessage::Acknowledgement { status, .. } => {
                 assert_eq!(status, "read");
             }
-            ApplicationMessage::Text { .. } => panic!("expected acknowledgement"),
+            ApplicationMessage::Text { .. } | ApplicationMessage::Request { .. } => {
+                panic!("expected acknowledgement")
+            }
+        }
+    }
+
+    #[test]
+    fn request_roundtrip() {
+        let command = serde_json::json!({ "t": "appt.request", "reason": "checkup", "kind": "checkup" });
+        let bytes = encode_request("appointment", "11111111-1111-1111-1111-111111111111", 0, &command).unwrap();
+        match decode_application(&bytes).unwrap() {
+            ApplicationMessage::Request {
+                request_type,
+                request_id,
+                request_sequence_number,
+                command: decoded,
+                ..
+            } => {
+                assert_eq!(request_type, "appointment");
+                assert_eq!(request_id, "11111111-1111-1111-1111-111111111111");
+                assert_eq!(request_sequence_number, 0);
+                assert_eq!(decoded["t"], "appt.request");
+            }
+            _ => panic!("expected request"),
         }
     }
 

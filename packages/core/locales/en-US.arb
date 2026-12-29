@@ -167,6 +167,17 @@
   "sendAppointmentRequest": "Send request",
   "cancelAppointmentRequest": "Cancel request",
   "cancelAppointmentConfirm": "Do you really want to cancel this appointment request?",
+  "appointmentChatRequired": "Confirm a chat with this practice before sending an appointment request.",
+  "acceptAppointmentSlot": "Accept {time}",
+  "@acceptAppointmentSlot": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "rejectAppointmentOffer": "Reject offer",
+  "rescheduleAppointment": "Request another time",
   "appointmentTitle": "Appointment",
   "patient": "Patient",
   "sickNote": "Sick note",
@@ -178,7 +189,7 @@
   "communicationRequestPendingTitle": "Communication request",
   "communicationRequestPendingMessage": "The request is still being processed or has been declined.",
   "noTimeSlots": "No appointments on this day.",
-  "patientRequestStatus": "{status, select, requested{Requested} inProgress{In progress} confirmed{Confirmed} ready{Ready for pickup} completed{Completed} cancelled{Cancelled} other{}}",
+  "patientRequestStatus": "{status, select, requested{Requested} inProgress{In progress} confirmed{Confirmed} ready{Ready for pickup} completed{Completed} cancelled{Cancelled} offered{Offered} reschedule_requested{Reschedule requested} elapsed{Elapsed} declined{Declined} no_show{No show} expired{Expired} closed{Closed} other{}}",
   "@patientRequestStatus": {
     "placeholders": {
       "status": {
@@ -216,5 +227,14 @@
   "referralReason": "Reason for referral",
   "referralReasonPlaceholder": "Describe your request so we can plan your appointment as well as possible.",
   "cancelReferralConfirm": "Do you really want to cancel this referral request?",
-  "loadingReferral": "Loading referral…"
+  "loadingReferral": "Loading referral…",
+  "appointmentChatUpdate": "{command, select, request{Appointment requested} offer{Appointment times offered} accept{Appointment time accepted} reject{Appointment offer declined} confirm{Appointment confirmed} decline{Appointment request declined} reschedule{New appointment time requested} cancel{Appointment cancelled} remind{Appointment reminder} elapse{Appointment time passed} complete{Appointment completed} no_show{Patient did not attend} close{Appointment closed} expire{Appointment request expired} conflict{Appointment update could not be applied} other{Appointment updated}}",
+  "openAppointmentRequest": "Open request",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

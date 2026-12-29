@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import Link from 'next/link'
 import { Button, ChatMessageCard } from '@helpwave/hightide'
-import type { StructuredCardMessage } from '@app-zum-doc/core/api'
-import { RequestDetailDialog } from '@/components/requests/request-detail-dialog'
+import {
+  appointmentChatCommandName,
+  appointmentChatDetail,
+  type StructuredCardMessage
+} from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 
 export function RequestChatMessages({
@@ -10,39 +13,37 @@ export function RequestChatMessages({
   message: StructuredCardMessage,
 }) {
   const t = useAdministrationTranslation()
-  const [isDetailOpen, setIsDetailOpen] = useState(false)
   const requestId = message.requestId
+  const update = t('appointmentChatUpdate', {
+    command: appointmentChatCommandName(message.command ?? message.title),
+  })
+  const detail = appointmentChatDetail(message.command) || (
+    message.detail.startsWith('appt.') ? '' : message.detail
+  )
 
   return (
-    <>
-      <ChatMessageCard
-        direction={message.direction}
-        title={message.title}
-        subtitle={message.subtitle}
-        actions={requestId ? (
+    <ChatMessageCard
+      direction={message.direction}
+      title={t('appointmentTitle')}
+      subtitle={update}
+      actions={requestId ? (
+        <Link href={`/requests/appointment?requestId=${encodeURIComponent(requestId)}`}>
           <Button
             type="button"
             color="primary"
             coloringStyle="text"
             className="!min-w-0"
-            onClick={() => setIsDetailOpen(true)}
           >
-            {t('showMore')}
+            {t('openAppointmentRequest')}
           </Button>
-        ) : undefined}
-      >
+        </Link>
+      ) : undefined}
+    >
+      {detail.length > 0 && (
         <div className="flex-col-1">
-          <span>{message.primary}</span>
-          <span className="text-description">{message.detail}</span>
+          <span className="text-description">{detail}</span>
         </div>
-      </ChatMessageCard>
-      {requestId && (
-        <RequestDetailDialog
-          isOpen={isDetailOpen}
-          requestId={isDetailOpen ? requestId : null}
-          onClose={() => setIsDetailOpen(false)}
-        />
       )}
-    </>
+    </ChatMessageCard>
   )
 }

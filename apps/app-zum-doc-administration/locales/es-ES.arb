@@ -48,7 +48,9 @@
   "patientNumber": "N.º de paciente {number}",
   "@patientNumber": {
     "placeholders": {
-      "number": { "type": "string" }
+      "number": {
+        "type": "string"
+      }
     }
   },
   "patientColumnName": "Nombre",
@@ -72,7 +74,9 @@
   "deletePatientDescription": "¿Seguro que desea eliminar a {name}?",
   "@deletePatientDescription": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "createPatientTitle": "Añadir un nuevo paciente",
@@ -85,38 +89,50 @@
   "patientAge": "({age})",
   "@patientAge": {
     "placeholders": {
-      "age": { "type": "string" }
+      "age": {
+        "type": "string"
+      }
     }
   },
   "patientBlocked": "Bloqueado",
   "dashboardWelcomeMorning": "Buenos días, {name}",
   "@dashboardWelcomeMorning": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNoon": "Hola, {name}",
   "@dashboardWelcomeNoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeAfternoon": "Buenas tardes, {name}",
   "@dashboardWelcomeAfternoon": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeEvening": "Buenas noches, {name}",
   "@dashboardWelcomeEvening": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeNight": "Hola, {name}",
   "@dashboardWelcomeNight": {
     "placeholders": {
-      "name": { "type": "string" }
+      "name": {
+        "type": "string"
+      }
     }
   },
   "dashboardWelcomeDescription": "Esto es lo que requiere atención hoy en su consulta.",
@@ -407,5 +423,28 @@
   "specializationSportmedizin": "Medicina del deporte",
   "specializationStrabologie": "Estrabología",
   "specializationSuchtmedizinischeGrundversorgung": "Atención básica en adicciones",
-  "specializationTropenmedizin": "Medicina tropical"
+  "specializationTropenmedizin": "Medicina tropical",
+  "statusOffered": "Ofrecida",
+  "statusRescheduleRequested": "Cambio solicitado",
+  "statusElapsed": "Transcurrida",
+  "statusDeclined": "Rechazada",
+  "statusNoShow": "No presentado",
+  "statusExpired": "Caducada",
+  "statusClosed": "Cerrada",
+  "actionOffer": "Ofrecer horarios",
+  "actionRemind": "Enviar recordatorio",
+  "actionNoShow": "Marcar como no presentado",
+  "actionKeepAppointment": "Mantener la cita",
+  "offerSlot": "Horario",
+  "startAppointment": "Iniciar cita",
+  "appointmentChatUpdate": "{command, select, request{Cita solicitada} offer{Horarios de cita ofrecidos} accept{Horario de cita aceptado} reject{Oferta de cita rechazada} confirm{Cita confirmada} decline{Solicitud de cita rechazada} reschedule{Nuevo horario solicitado} cancel{Cita cancelada} remind{Recordatorio de cita} elapse{Hora de la cita transcurrida} complete{Cita completada} no_show{El paciente no acudió} close{Cita cerrada} expire{Solicitud de cita caducada} conflict{No se pudo aplicar la actualización de la cita} other{Cita actualizada}}",
+  "openAppointmentRequest": "Abrir solicitud",
+  "appointmentTitle": "Cita",
+  "@appointmentChatUpdate": {
+    "placeholders": {
+      "command": {
+        "type": "string"
+      }
+    }
+  }
 }

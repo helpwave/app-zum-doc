@@ -1,12 +1,12 @@
 import { chatMessagesOf } from "@/lib/messages/utils"
 import { getMessageManager } from "@/lib/mls/message-manager"
-import type { TextMessage } from "@app-zum-doc/core/api"
+import type { Message } from "@app-zum-doc/core/api"
 import type { MessageGroup } from "@app-zum-doc/message-layer-security-react-native"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 export function useGroupChat(groupId: string) {
   const groupRef = useRef<MessageGroup | null>(null)
-  const [messages, setMessages] = useState<TextMessage[]>([])
+  const [messages, setMessages] = useState<Message[]>([])
   const [isPending, setIsPending] = useState(true)
   const [error, setError] = useState<Error | null>(null)
 

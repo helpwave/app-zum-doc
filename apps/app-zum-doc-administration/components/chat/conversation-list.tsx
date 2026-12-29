@@ -6,11 +6,25 @@ import {
   SearchBar
 } from '@helpwave/hightide'
 import {
+  appointmentChatCommandName,
   formatConversationPreviewTime,
+  isAppointmentChatPreview,
   type AppLocale,
   type ConversationPreview
 } from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
+
+function conversationPreview(
+  preview: string,
+  t: ReturnType<typeof useAdministrationTranslation>
+): string {
+  if (!isAppointmentChatPreview(preview)) {
+    return preview
+  }
+  return t('appointmentChatUpdate', {
+    command: appointmentChatCommandName(preview),
+  })
+}
 
 function conversationMatchesSearch(
   conversation: ConversationPreview,
@@ -73,7 +87,7 @@ export function ConversationList({
               status: conversation.user.status,
             }}
             title={conversation.user.name}
-            preview={conversation.lastMessage.preview}
+            preview={conversationPreview(conversation.lastMessage.preview, t)}
             timestamp={formatConversationPreviewTime(
               conversation.lastMessage.time,
               locale
