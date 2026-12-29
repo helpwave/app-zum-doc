@@ -3,7 +3,7 @@ import { Button, ChatMessageCard } from '@helpwave/hightide'
 import {
   appointmentChatCommandName,
   appointmentChatDetail,
-  type StructuredCardMessage,
+  type StructuredCardMessage
 } from '@app-zum-doc/core/api'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 
