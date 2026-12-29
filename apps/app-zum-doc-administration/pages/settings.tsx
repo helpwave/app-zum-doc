@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { LanguageSelect, ThemeSelect } from '@helpwave/hightide'
 import {
   defaultDoctorsOfficeEmailNotifications,
-  toAppLocale,
   type DoctorsOfficeEmailNotifications
 } from '@app-zum-doc/core/api'
 import { useDoctorsOffice, useUpdateDoctorsOffice } from '@/hooks'
@@ -13,18 +12,15 @@ import { EmailNotificationFields } from '@/components/settings/email-notificatio
 import { HourFormatSelect } from '@/components/settings/hour-format-select'
 import { LogoutSection } from '@/components/settings/logout-section'
 import { Page, QueryState } from '@/components/layout/Page'
-import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
+import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 import { practiceOfficeId } from '@/lib/navigation'
 import titleWrapper from '@/utils/titleWrapper'
 
 const SettingsPage: NextPage = () => {
   const t = useAdministrationTranslation()
-  const { locale: localizationLocale } = useLocale()
-  const locale = toAppLocale(localizationLocale)
   const officeQuery = useDoctorsOffice({
     parameters: {
       id: practiceOfficeId,
-      locale,
     },
   })
   const updateOffice = useUpdateDoctorsOffice()
@@ -44,7 +40,6 @@ const SettingsPage: NextPage = () => {
     setEmailNotifications(next)
     updateOffice.mutate({
       officeId: practiceOfficeId,
-      locale,
       input: {
         emailNotifications: {
           ...next,

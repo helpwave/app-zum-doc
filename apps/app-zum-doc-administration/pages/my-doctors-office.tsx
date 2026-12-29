@@ -6,7 +6,6 @@ import {
   WeekdayUtils,
   defaultDoctorsOfficeOnlineServices,
   defaultDoctorsOfficeTemporaryNotifications,
-  toAppLocale,
   type Address,
   type DoctorService,
   type DoctorsOfficeOnlineServices,
@@ -29,7 +28,8 @@ import { SettingsField } from '@/components/practice/settings-field'
 import { SpecializationEditor } from '@/components/practice/specialization-editor'
 import { TemporaryNotificationsEditor } from '@/components/practice/temporary-notifications-editor'
 import { Page, QueryState } from '@/components/layout/Page'
-import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
+import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
+import { localizedSpecializations } from '@/lib/specializations'
 import {
   isOpeningHoursRangeInvalid,
   parseOpeningHoursDay,
@@ -48,20 +48,17 @@ function emptyHours(): Record<Weekday, OpeningHoursRange[]> {
 
 const MyDoctorsOfficePage: NextPage = () => {
   const t = useAdministrationTranslation()
-  const { locale: localizationLocale } = useLocale()
-  const locale = toAppLocale(localizationLocale)
   const officeQuery = useDoctorsOffice({
     parameters: {
       id: practiceOfficeId,
-      locale,
     },
   })
   const specializationsQuery = useSpecializations({
     parameters: {
       search: '',
-      locale,
     },
   })
+  const specializationOptions = localizedSpecializations(specializationsQuery.data ?? [], t)
   const updateOffice = useUpdateDoctorsOffice()
   const [name, setName] = useState('')
   const [imageUri, setImageUri] = useState('')
@@ -134,7 +131,6 @@ const MyDoctorsOfficePage: NextPage = () => {
     setPendingSection(section)
     updateOffice.mutate({
       officeId: practiceOfficeId,
-      locale,
       input,
     }, {
       onSuccess: () => {
@@ -388,7 +384,7 @@ const MyDoctorsOfficePage: NextPage = () => {
           >
             <SpecializationEditor
               value={specializationIds}
-              options={specializationsQuery.data ?? []}
+              options={specializationOptions}
               onChange={(next) => {
                 markDirty()
                 setSpecializationIds(next)

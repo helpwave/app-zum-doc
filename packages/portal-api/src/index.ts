@@ -1,5 +1,4 @@
 import type {
-  AppLocale,
   CompletePracticeOnboardingInput,
   ConversationPreview,
   CreatePracticePatientInput,
@@ -92,7 +91,7 @@ async function callPortal<T>(baseUrl: string, method: string, args: unknown[]): 
 
 export function fetchPracticeOverview(
   baseUrl: string,
-  input: { officeId: string, locale: AppLocale },
+  input: { officeId: string },
 ): Promise<PracticeOverview> {
   return callPortal(baseUrl, "fetchPracticeOverview", [input])
 }
@@ -123,7 +122,6 @@ export function fetchPracticeRequests(
   baseUrl: string,
   input: {
     officeId: string,
-    locale: AppLocale,
     kind?: PatientRequestType,
     status?: PatientRequestStatus,
   },
@@ -133,7 +131,7 @@ export function fetchPracticeRequests(
 
 export function fetchPracticeRequest(
   baseUrl: string,
-  input: { id: string, locale: AppLocale },
+  input: { id: string },
 ): Promise<PracticeRequest> {
   return callPortal(baseUrl, "fetchPracticeRequest", [input])
 }
@@ -144,7 +142,6 @@ export function updatePatientRequestStatus(
     id: string,
     kind: PatientRequestType,
     status: PatientRequestStatus,
-    locale: AppLocale,
     profileId?: string,
   },
 ): Promise<PracticeRequest> {
@@ -153,21 +150,21 @@ export function updatePatientRequestStatus(
 
 export function fetchDoctorsOffice(
   baseUrl: string,
-  input: { id: string, locale: AppLocale },
+  input: { id: string },
 ): Promise<DoctorsOffice> {
   return callPortal(baseUrl, "fetchDoctorsOffice", [input])
 }
 
 export function updateDoctorsOffice(
   baseUrl: string,
-  input: { officeId: string, locale: AppLocale, input: UpdateDoctorsOfficeInput },
+  input: { officeId: string, input: UpdateDoctorsOfficeInput },
 ): Promise<DoctorsOffice> {
   return callPortal(baseUrl, "updateDoctorsOffice", [input])
 }
 
 export function fetchSpecializations(
   baseUrl: string,
-  input: { search: string, locale: AppLocale },
+  input: { search: string },
 ): Promise<SearchSpecialization[]> {
   return callPortal(baseUrl, "fetchSpecializations", [input])
 }
@@ -182,7 +179,7 @@ export function fetchPracticeMyData(baseUrl: string): Promise<PracticeMyData> {
 
 export function completePracticeOnboarding(
   baseUrl: string,
-  input: { locale: AppLocale, input: CompletePracticeOnboardingInput },
+  input: { input: CompletePracticeOnboardingInput },
 ): Promise<DoctorsOffice> {
   return callPortal(baseUrl, "completePracticeOnboarding", [input])
 }

@@ -26,6 +26,8 @@ import { PatientDetailPanel } from '@/components/patients/patient-detail-panel'
 import { RequestStatusChip, RequestTypeChip } from '@/components/request-chips'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
 import { statusActionLabel } from '@/lib/labels'
+import { practiceRequestTitle } from '@/lib/request-title'
+import { specializationLabel } from '@/lib/specializations'
 
 const newPatientValue = 'new'
 const noPatients: PracticePatient[] = []
@@ -70,7 +72,7 @@ export function RequestDetailDialog({
   const { locale: localizationLocale } = useLocale()
   const locale = toAppLocale(localizationLocale)
   const requestQuery = usePracticeRequest({
-    parameters: requestId ? { id: requestId, locale } : undefined,
+    parameters: requestId ? { id: requestId } : undefined,
     enabled: requestId != null,
   })
   const patientsQuery = usePracticePatients({ enabled: requestId != null })
@@ -143,7 +145,6 @@ export function RequestDetailDialog({
       id: request.id,
       kind: request.kind,
       status,
-      locale,
       profileId,
     })
   }
@@ -153,7 +154,7 @@ export function RequestDetailDialog({
       isOpen={isOpen}
       isModal
       className="w-full max-w-5xl"
-      titleElement={request?.title ?? t('requestDetail')}
+      titleElement={request ? practiceRequestTitle(request, t, locale) : t('requestDetail')}
       description=""
       onClose={onClose}
     >
@@ -212,7 +213,7 @@ export function RequestDetailDialog({
                     {isPracticeReferral(request) && (
                       <>
                         <RequestAttribute label={t('specialization')}>
-                          {request.specialization}
+                          {specializationLabel(request.specialization, request.specialization, t)}
                         </RequestAttribute>
                         <RequestAttribute label={t('reason')}>{request.reason}</RequestAttribute>
                       </>

@@ -32,22 +32,25 @@ diesel::table! {
 }
 
 diesel::table! {
-    offices (locale) {
-        locale -> Text,
+    offices (id) {
+        id -> Text,
+        position -> Int4,
         body -> Jsonb,
     }
 }
 
 diesel::table! {
-    practice_requests (locale) {
-        locale -> Text,
+    practice_requests (id) {
+        id -> Text,
+        position -> Int4,
         body -> Jsonb,
     }
 }
 
 diesel::table! {
-    specializations (locale) {
-        locale -> Text,
+    specializations (id) {
+        id -> Text,
+        position -> Int4,
         body -> Jsonb,
     }
 }

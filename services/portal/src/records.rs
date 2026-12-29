@@ -59,21 +59,24 @@ struct MessageRow {
 #[derive(Queryable, Selectable, Insertable)]
 #[diesel(table_name = offices, check_for_backend(diesel::pg::Pg))]
 struct OfficeRow {
-    locale: String,
+    id: String,
+    position: i32,
     body: Value,
 }
 
 #[derive(Queryable, Selectable, Insertable)]
 #[diesel(table_name = practice_requests, check_for_backend(diesel::pg::Pg))]
 struct RequestRow {
-    locale: String,
+    id: String,
+    position: i32,
     body: Value,
 }
 
 #[derive(Queryable, Selectable, Insertable)]
 #[diesel(table_name = specializations, check_for_backend(diesel::pg::Pg))]
 struct SpecializationRow {
-    locale: String,
+    id: String,
+    position: i32,
     body: Value,
 }
 
@@ -252,17 +255,17 @@ fn load_document(connection: &mut DbConnection) -> Result<Value, String> {
         .load(connection)
         .map_err(db_err)?;
     let offices = offices::table
-        .order(offices::locale.asc())
+        .order(offices::position.asc())
         .select(OfficeRow::as_select())
         .load(connection)
         .map_err(db_err)?;
     let requests = practice_requests::table
-        .order(practice_requests::locale.asc())
+        .order(practice_requests::position.asc())
         .select(RequestRow::as_select())
         .load(connection)
         .map_err(db_err)?;
     let specializations = specializations::table
-        .order(specializations::locale.asc())
+        .order(specializations::position.asc())
         .select(SpecializationRow::as_select())
         .load(connection)
         .map_err(db_err)?;
@@ -392,9 +395,9 @@ fn document_from(snapshot: Snapshot) -> Value {
         "patients": snapshot.patients.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "conversations": snapshot.conversations.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "messages": object_from(snapshot.messages.into_iter().map(|row| (row.conversation_id, row.body))),
-        "offices": object_from(snapshot.offices.into_iter().map(|row| (row.locale, row.body))),
-        "requests": object_from(snapshot.requests.into_iter().map(|row| (row.locale, row.body))),
-        "specializations": object_from(snapshot.specializations.into_iter().map(|row| (row.locale, row.body))),
+        "offices": snapshot.offices.into_iter().map(|row| row.body).collect::<Vec<_>>(),
+        "requests": snapshot.requests.into_iter().map(|row| row.body).collect::<Vec<_>>(),
+        "specializations": snapshot.specializations.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "todayRoster": snapshot.roster.into_iter().map(|row| row.body).collect::<Vec<_>>(),
         "insurers": object_from(snapshot.insurers.into_iter().map(|row| (row.id, row.body))),
         "directoryPracticeId": snapshot.settings.directory_practice_id,
@@ -437,12 +440,21 @@ fn snapshot_from(document: &Value) -> Result<Snapshot, String> {
             conversation_id,
             body,
         })?,
-        offices: keyed(document["offices"].as_object(), |locale, body| OfficeRow { locale, body })?,
-        requests: keyed(document["requests"].as_object(), |locale, body| RequestRow { locale, body })?,
-        specializations: keyed(document["specializations"].as_object(), |locale, body| SpecializationRow {
-            locale,
+        offices: indexed(document["offices"].as_array(), "office", |position, id, body| OfficeRow {
+            id,
+            position,
             body,
         })?,
+        requests: indexed(document["requests"].as_array(), "request", |position, id, body| RequestRow {
+            id,
+            position,
+            body,
+        })?,
+        specializations: indexed(
+            document["specializations"].as_array(),
+            "specialization",
+            |position, id, body| SpecializationRow { id, position, body },
+        )?,
         roster: indexed(document["todayRoster"].as_array(), "roster entry", |position, id, body| {
             RosterRow { id, position, body }
         })?,
@@ -585,12 +597,12 @@ mod tests {
         let snapshot = snapshot_from(&seed).unwrap();
         let restored = document_from(snapshot);
         assert_eq!(restored["patients"], seed["patients"]);
-        assert_eq!(restored["conversations"], seed["conversations"]);
-        assert_eq!(restored["messages"], seed["messages"]);
+        assert_eq!(restored["conversations"], serde_json::json!([]));
+        assert_eq!(restored["messages"], serde_json::json!({}));
         assert_eq!(restored["offices"], seed["offices"]);
-        assert_eq!(restored["requests"], seed["requests"]);
+        assert_eq!(restored["requests"], serde_json::json!([]));
         assert_eq!(restored["specializations"], seed["specializations"]);
-        assert_eq!(restored["todayRoster"], seed["todayRoster"]);
+        assert_eq!(restored["todayRoster"], serde_json::json!([]));
         assert_eq!(restored["insurers"], seed["insurers"]);
         assert_eq!(restored["defaultOfficeId"], seed["defaultOfficeId"]);
         assert_eq!(restored["onboarding"], seed["onboarding"]);

@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { portalBaseUrl } from '@/lib/portal'
 import * as portal from '@app-zum-doc/portal-api'
 import type {
-  AppLocale,
   ConversationPreview,
   DoctorsOffice,
   Message,
@@ -32,7 +31,6 @@ import {
 
 type UsePracticeOverviewParameters = {
   officeId: string,
-  locale: AppLocale,
 }
 type UsePracticeOverviewProps = QueryHookOptions<
   UsePracticeOverviewParameters,
@@ -122,7 +120,6 @@ export function useSetPracticePatientBlocked(
 
 type UsePracticeRequestsParameters = {
   officeId: string,
-  locale: AppLocale,
   kind?: PatientRequestType,
   status?: PatientRequestStatus,
 }
@@ -148,7 +145,6 @@ export function usePracticeRequests({
 
 type UsePracticeRequestParameters = {
   id: string,
-  locale: AppLocale,
 }
 type UsePracticeRequestProps = QueryHookOptions<
   UsePracticeRequestParameters,
@@ -175,7 +171,6 @@ type UpdatePatientRequestStatusVariables = {
   id: string,
   kind: PatientRequestType,
   status: PatientRequestStatus,
-  locale: AppLocale,
   profileId?: string,
 }
 
@@ -193,26 +188,26 @@ export function useUpdatePatientRequestStatus(
     mutationFn: (variables: UpdatePatientRequestStatusVariables) =>
       portal.updatePatientRequestStatus(portalBaseUrl(), variables),
     onSuccess: async (...args) => {
-      const [request, { locale }] = args
+      const [request] = args
       queryClient.setQueryData(
-        practiceKeys.request({ id: request.id, locale }),
+        practiceKeys.request({ id: request.id }),
         request
       )
       if (request.kind === 'appointment') {
         queryClient.setQueryData(
-          appointmentKeys.detail({ id: request.id, locale }),
+          appointmentKeys.detail({ id: request.id }),
           request
         )
       }
       if (request.kind === 'prescription') {
         queryClient.setQueryData(
-          prescriptionKeys.detail({ id: request.id, locale }),
+          prescriptionKeys.detail({ id: request.id }),
           request
         )
       }
       if (request.kind === 'referral') {
         queryClient.setQueryData(
-          referralKeys.detail({ id: request.id, locale }),
+          referralKeys.detail({ id: request.id }),
           request
         )
       }
@@ -226,7 +221,6 @@ export function useUpdatePatientRequestStatus(
 
 type UpdateDoctorsOfficeVariables = {
   officeId: string,
-  locale: AppLocale,
   input: UpdateDoctorsOfficeInput,
 }
 
@@ -241,9 +235,9 @@ export function useUpdateDoctorsOffice(
     mutationFn: (variables: UpdateDoctorsOfficeVariables) =>
       portal.updateDoctorsOffice(portalBaseUrl(), variables),
     onSuccess: async (...args) => {
-      const [office, { officeId, locale }] = args
+      const [office, { officeId }] = args
       queryClient.setQueryData(
-        doctorsOfficeKeys.detail({ id: officeId, locale }),
+        doctorsOfficeKeys.detail({ id: officeId }),
         office
       )
       await queryClient.invalidateQueries({ queryKey: practiceKeys.all })

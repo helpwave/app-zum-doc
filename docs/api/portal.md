@@ -15,9 +15,9 @@ Patient clients do not call this service. They read the office from the director
 | POST | SelfManaged | `/v1/call` | `fetchPracticeRequests`. Lists requests for one office. Kind and status narrow the list. | `PracticeRequestFilter` | `PracticeRequests` |
 | POST | SelfManaged | `/v1/call` | `fetchPracticeRequest`. Returns one request by id. | `PracticeRequestId` | `PracticeRequest` |
 | POST | SelfManaged | `/v1/call` | `updatePatientRequestStatus`. Moves a request to a new status when that transition is allowed. Confirming a chat request opens the channel. | `PatientRequestStatus` | `PracticeRequest` |
-| POST | SelfManaged | `/v1/call` | `fetchDoctorsOffice`. Returns the office profile for a locale. | `DoctorsOfficeId` | `DoctorsOffice` |
+| POST | SelfManaged | `/v1/call` | `fetchDoctorsOffice`. Returns the office profile. | `DoctorsOfficeId` | `DoctorsOffice` |
 | POST | SelfManaged | `/v1/call` | `updateDoctorsOffice`. Updates the office profile, including address, opening hours, and services. | `DoctorsOfficeUpdate` | `DoctorsOffice` |
-| POST | SelfManaged | `/v1/call` | `fetchSpecializations`. Returns the specialization list for a locale. | `SpecializationQuery` | `Specializations` |
+| POST | SelfManaged | `/v1/call` | `fetchSpecializations`. Returns the specialization list. Optional search matches id or the English fallback label. | `SpecializationQuery` | `Specializations` |
 | POST | SelfManaged | `/v1/call` | `fetchPracticeOnboardingStatus`. Reports whether the office profile and the practice public key are present. | — | `PracticeOnboardingStatus` |
 | POST | SelfManaged | `/v1/call` | `fetchPracticeEncryptionData`. Returns the practice public key stored during onboarding. | — | `PracticeEncryptionData` |
 | POST | SelfManaged | `/v1/call` | `fetchPracticeMyData`. Returns the practice name and address. | — | `PracticeMyData` |

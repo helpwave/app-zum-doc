@@ -205,28 +205,26 @@ async fn device_welcome(State(state): State<AppState>, Path(device): Path<String
     let Ok(store) = state.store.lock() else {
         return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": "portal is unavailable" }));
     };
-    for locale in ["de-DE", "en-US"] {
-        for request in store.requests_for(locale) {
-            let channel = &request["channel"];
-            if request["status"].as_str() == Some("confirmed") && channel["device"].as_str() == Some(device.as_str()) {
-                let office = &request["doctorsOffice"];
-                let address = &office["address"];
-                let formatted = format!(
-                    "{} {}, {} {}",
-                    address["street"].as_str().unwrap_or(""),
-                    address["streetNumber"].as_u64().unwrap_or(0),
-                    address["postalCode"].as_str().unwrap_or(""),
-                    address["city"].as_str().unwrap_or(""),
-                );
-                return json_response(StatusCode::OK, json!({
-                    "group": channel["group"].clone(),
-                    "epoch": channel["epoch"].clone(),
-                    "welcome": channel["welcome"].clone(),
-                    "practice": request["practiceId"].clone(),
-                    "name": office["name"].clone(),
-                    "address": formatted.trim(),
-                }));
-            }
+    for request in store.requests() {
+        let channel = &request["channel"];
+        if request["status"].as_str() == Some("confirmed") && channel["device"].as_str() == Some(device.as_str()) {
+            let office = &request["doctorsOffice"];
+            let address = &office["address"];
+            let formatted = format!(
+                "{} {}, {} {}",
+                address["street"].as_str().unwrap_or(""),
+                address["streetNumber"].as_u64().unwrap_or(0),
+                address["postalCode"].as_str().unwrap_or(""),
+                address["city"].as_str().unwrap_or(""),
+            );
+            return json_response(StatusCode::OK, json!({
+                "group": channel["group"].clone(),
+                "epoch": channel["epoch"].clone(),
+                "welcome": channel["welcome"].clone(),
+                "practice": request["practiceId"].clone(),
+                "name": office["name"].clone(),
+                "address": formatted.trim(),
+            }));
         }
     }
     json_response(StatusCode::NOT_FOUND, json!({ "error": "welcome was not found" }))
@@ -748,13 +746,12 @@ impl Store {
     }
 
     fn practice_requests(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let office_id = text(input, "officeId");
-        self.require_office(&locale, office_id)?;
+        self.require_office(office_id)?;
         let kind = optional_text(input, "kind");
         let status = optional_text(input, "status");
         let requests = self
-            .requests_for(&locale)
+            .requests()
             .into_iter()
             .filter(|request| request["doctorsOffice"]["id"].as_str() == Some(office_id))
             .filter(|request| kind.is_none() || request["kind"].as_str() == kind)
@@ -764,9 +761,8 @@ impl Store {
     }
 
     fn practice_request(&self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let id = text(input, "id");
-        self.requests_for(&locale)
+        self.requests()
             .into_iter()
             .find(|request| request["id"].as_str() == Some(id))
             .ok_or_else(|| "Anfrage nicht gefunden.".to_string())
@@ -776,9 +772,8 @@ impl Store {
         let id = text(input, "id").to_string();
         let kind = text(input, "kind").to_string();
         let status = text(input, "status").to_string();
-        let locale = locale_of(input);
         let current = self
-            .requests_for(&locale)
+            .requests()
             .into_iter()
             .find(|request| request["id"].as_str() == Some(id.as_str()))
             .ok_or_else(|| missing_request(&kind))?;
@@ -789,27 +784,19 @@ impl Store {
         if kind == "chat" && status == "confirmed" {
             self.accept_chat_request(input, &id)?;
         }
-        for locale_key in ["de-DE", "en-US"] {
-            let Some(requests) = self.raw["requests"][locale_key].as_array_mut() else {
-                continue;
-            };
+        if let Some(requests) = self.raw["requests"].as_array_mut() {
             for request in requests {
                 if request["id"].as_str() == Some(id.as_str()) {
                     request["status"] = json!(status);
                 }
             }
         }
-        self.practice_request(&Map::from_iter([
-            ("id".to_string(), json!(id)),
-            ("locale".to_string(), json!(locale)),
-        ]))
+        self.practice_request(&Map::from_iter([("id".to_string(), json!(id))]))
     }
 
     fn accept_chat_request(&mut self, input: &Map<String, Value>, request_id: &str) -> Result<(), String> {
-        let locale = locale_of(input);
         let mut lookup = Map::new();
         lookup.insert("id".to_string(), json!(request_id));
-        lookup.insert("locale".to_string(), json!(locale));
         let current = self.practice_request(&lookup)?;
         let chosen = optional_text(input, "profileId").unwrap_or("new");
         let patient = if chosen != "new" {
@@ -981,10 +968,7 @@ impl Store {
             "dateOfBirth": patient["dateOfBirth"].clone(),
         });
         let profile_id = patient["id"].clone();
-        for locale_key in ["de-DE", "en-US"] {
-            let Some(requests) = self.raw["requests"][locale_key].as_array_mut() else {
-                continue;
-            };
+        if let Some(requests) = self.raw["requests"].as_array_mut() {
             for request in requests {
                 if request["id"].as_str() == Some(request_id) {
                     request["profileId"] = profile_id.clone();
@@ -995,29 +979,25 @@ impl Store {
     }
 
     fn doctors_office(&self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let id = text(input, "id");
-        self.require_office(&locale, id)
+        self.require_office(id)
     }
 
     fn update_office(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let office_id = text(input, "officeId").to_string();
         let patch = input
             .get("input")
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        self.require_office(&locale, &office_id)?;
-        for locale_key in ["de-DE", "en-US"] {
-            self.patch_office(locale_key, &office_id, &patch, locale_key == locale);
-        }
+        self.require_office(&office_id)?;
+        self.patch_office(&office_id, &patch);
         self.sync_request_offices();
-        self.require_office(&locale, &office_id)
+        self.require_office(&office_id)
     }
 
-    fn patch_office(&mut self, locale: &str, office_id: &str, patch: &Map<String, Value>, active_locale: bool) {
-        let existing_ids = self.raw["offices"][locale]
+    fn patch_office(&mut self, office_id: &str, patch: &Map<String, Value>) {
+        let existing_ids = self.raw["offices"]
             .as_array()
             .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id)))
             .and_then(|office| office["specializationIds"].as_array())
@@ -1036,8 +1016,7 @@ impl Store {
             })
             .filter(|ids| !ids.is_empty())
             .unwrap_or(existing_ids);
-        let label = specialization_label(&self.raw, locale, &next_ids);
-        let Some(offices) = self.raw["offices"][locale].as_array_mut() else {
+        let Some(offices) = self.raw["offices"].as_array_mut() else {
             return;
         };
         let Some(office) = offices.iter_mut().find(|office| office["id"].as_str() == Some(office_id)) else {
@@ -1060,8 +1039,8 @@ impl Store {
         if patch.contains_key("specializationIds") && !next_ids.is_empty() {
             office["specializationIds"] = json!(next_ids);
         }
-        if !label.is_empty() {
-            office["specialization"] = json!(label);
+        if let Some(object) = office.as_object_mut() {
+            object.remove("specialization");
         }
         if patch.contains_key("onlineServices") {
             merge_object(office, "onlineServices", &patch["onlineServices"]);
@@ -1073,49 +1052,49 @@ impl Store {
         if patch.contains_key("emailNotifications") {
             merge_object(office, "emailNotifications", &patch["emailNotifications"]);
         }
-        if active_locale {
-            if patch.contains_key("openingHoursNote") {
-                office["openingHoursNote"] = patch["openingHoursNote"].clone();
-            }
-            if patch.contains_key("temporaryNotifications") {
-                merge_object(office, "temporaryNotifications", &patch["temporaryNotifications"]);
-            }
-            if patch.contains_key("services") {
-                office["services"] = patch["services"].clone();
-            }
+        if patch.contains_key("openingHoursNote") {
+            office["openingHoursNote"] = patch["openingHoursNote"].clone();
+        }
+        if patch.contains_key("temporaryNotifications") {
+            merge_object(office, "temporaryNotifications", &patch["temporaryNotifications"]);
+        }
+        if patch.contains_key("services") {
+            office["services"] = patch["services"].clone();
         }
     }
 
     fn sync_request_offices(&mut self) {
-        for locale in ["de-DE", "en-US"] {
-            let offices = self.raw["offices"][locale].clone();
-            let Some(requests) = self.raw["requests"][locale].as_array_mut() else {
-                continue;
-            };
-            for request in requests {
-                let office_id = request["doctorsOffice"]["id"].as_str().unwrap_or("");
-                if let Some(office) = offices.as_array().and_then(|items| {
-                    items.iter().find(|office| office["id"].as_str() == Some(office_id))
-                }) {
-                    request["doctorsOffice"] = office.clone();
-                }
+        let offices = self.raw["offices"].clone();
+        let Some(requests) = self.raw["requests"].as_array_mut() else {
+            return;
+        };
+        for request in requests {
+            let office_id = request["doctorsOffice"]["id"].as_str().unwrap_or("");
+            if let Some(office) = offices.as_array().and_then(|items| {
+                items.iter().find(|office| office["id"].as_str() == Some(office_id))
+            }) {
+                request["doctorsOffice"] = office.clone();
             }
         }
     }
 
     fn specializations(&self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let query = optional_text(input, "search")
             .unwrap_or("")
             .trim()
             .to_lowercase();
-        let items = self.raw["specializations"][&locale]
+        let items = self.raw["specializations"]
             .as_array()
             .cloned()
             .unwrap_or_default()
             .into_iter()
             .filter(|item| {
                 query.is_empty()
+                    || item["id"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&query)
                     || item["label"]
                         .as_str()
                         .unwrap_or("")
@@ -1128,7 +1107,7 @@ impl Store {
 
     fn my_data(&self) -> Result<Value, String> {
         let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser");
-        let office = self.require_office("de-DE", office_id)?;
+        let office = self.require_office(office_id)?;
         Ok(json!({
             "name": office["name"].clone(),
             "address": office["address"].clone(),
@@ -1153,7 +1132,6 @@ impl Store {
     }
 
     fn complete_onboarding(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser").to_string();
         let details = input.get("input").cloned().unwrap_or(Value::Null);
         let mut patch = Map::new();
@@ -1168,7 +1146,6 @@ impl Store {
         }
         let mut wrapped = Map::new();
         wrapped.insert("officeId".to_string(), json!(office_id));
-        wrapped.insert("locale".to_string(), json!(locale));
         wrapped.insert("input".to_string(), Value::Object(patch));
         let office = self.update_office(&wrapped)?;
         self.raw["onboarding"]["hasDoctorsOffice"] = json!(true);
@@ -1225,13 +1202,12 @@ impl Store {
     }
 
     fn overview(&self, input: &Map<String, Value>) -> Result<Value, String> {
-        let locale = locale_of(input);
         let office_id = text(input, "officeId");
-        let office = self.require_office(&locale, office_id)?;
+        let office = self.require_office(office_id)?;
         let patients = self.patients().clone();
         let insurers = self.raw["insurers"].clone();
         let requests = self
-            .requests_for(&locale)
+            .requests()
             .into_iter()
             .filter(|request| request["doctorsOffice"]["id"].as_str() == Some(office_id))
             .collect::<Vec<_>>();
@@ -1356,25 +1332,23 @@ impl Store {
             .filter(|item| item.get("listed").and_then(Value::as_bool) != Some(false))
             .filter_map(|item| item["id"].as_str().map(ToOwned::to_owned))
             .collect::<Vec<_>>();
-        for locale in ["de-DE", "en-US"] {
-            let Some(requests) = self.raw["requests"][locale].as_array_mut() else {
-                continue;
-            };
-            for request in requests {
-                let id = request["id"].as_str().unwrap_or("");
-                if roster_ids.iter().any(|roster_id| roster_id == id) {
-                    request["date"] = json!(today);
-                }
+        let Some(requests) = self.raw["requests"].as_array_mut() else {
+            return;
+        };
+        for request in requests {
+            let id = request["id"].as_str().unwrap_or("");
+            if roster_ids.iter().any(|roster_id| roster_id == id) {
+                request["date"] = json!(today);
             }
         }
     }
 
-    fn requests_for(&self, locale: &str) -> Vec<Value> {
-        self.raw["requests"][locale].as_array().cloned().unwrap_or_default()
+    fn requests(&self) -> Vec<Value> {
+        self.raw["requests"].as_array().cloned().unwrap_or_default()
     }
 
-    fn require_office(&self, locale: &str, office_id: &str) -> Result<Value, String> {
-        self.raw["offices"][locale]
+    fn require_office(&self, office_id: &str) -> Result<Value, String> {
+        self.raw["offices"]
             .as_array()
             .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id)))
             .cloned()
@@ -1390,7 +1364,7 @@ impl Store {
         }
         let device = hex_key(&opened.device);
         let request_id = hex_key(&opened.id);
-        if self.requests_for("de-DE").iter().any(|request| request["id"].as_str() == Some(request_id.as_str())) {
+        if self.requests().iter().any(|request| request["id"].as_str() == Some(request_id.as_str())) {
             return false;
         }
         let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser").to_string();
@@ -1402,39 +1376,33 @@ impl Store {
             "lastName": "Anfrage",
             "dateOfBirth": birth,
         });
-        for locale in ["de-DE", "en-US"] {
-            let Some(office) = self.raw["offices"][locale]
-                .as_array()
-                .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id.as_str())))
-                .cloned()
-            else {
-                continue;
-            };
-            if !self.raw.get("requests").is_some_and(Value::is_object) {
-                self.raw["requests"] = json!({});
-            }
-            if !self.raw["requests"][locale].is_array() {
-                self.raw["requests"][locale] = json!([]);
-            }
-            let title = if locale == "de-DE" { "Kommunikationsanfrage" } else { "Communication request" };
-            self.raw["requests"][locale].as_array_mut().expect("requests").push(json!({
-                "id": request_id,
-                "kind": "chat",
-                "status": "requested",
-                "title": title,
-                "profileId": "",
-                "message": opened.text,
-                "firstName": "Patient",
-                "lastName": "Anfrage",
-                "dateOfBirth": birth,
-                "device": device,
-                "keyPackage": STANDARD.encode(&opened.kp),
-                "practiceId": practice_id,
-                "doctorsOffice": office,
-                "patient": patient,
-            }));
-            let _ = time;
+        let Some(office) = self.raw["offices"]
+            .as_array()
+            .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id.as_str())))
+            .cloned()
+        else {
+            return false;
+        };
+        if !self.raw["requests"].is_array() {
+            self.raw["requests"] = json!([]);
         }
+        self.raw["requests"].as_array_mut().expect("requests").push(json!({
+            "id": request_id,
+            "kind": "chat",
+            "status": "requested",
+            "title": "chatRequest",
+            "profileId": "",
+            "message": opened.text,
+            "firstName": "Patient",
+            "lastName": "Anfrage",
+            "dateOfBirth": birth,
+            "device": device,
+            "keyPackage": STANDARD.encode(&opened.kp),
+            "practiceId": practice_id,
+            "doctorsOffice": office,
+            "patient": patient,
+        }));
+        let _ = time;
         true
     }
 
@@ -1600,19 +1568,6 @@ impl Store {
     }
 }
 
-fn specialization_label(raw: &Value, locale: &str, ids: &[Value]) -> String {
-    ids.iter()
-        .filter_map(|id| id.as_str())
-        .filter_map(|id| {
-            raw["specializations"][locale].as_array().and_then(|items| {
-                items.iter().find(|item| item["id"].as_str() == Some(id))
-            })
-        })
-        .filter_map(|item| item["label"].as_str())
-        .collect::<Vec<_>>()
-        .join(" - ")
-}
-
 fn insurance_kind<'a>(patient: &'a Value, insurers: &'a Value) -> &'a str {
     let provider = patient["insurance"]["insuranceProviderId"].as_str().unwrap_or("");
     insurers[provider]["type"].as_str().unwrap_or("public")
@@ -1689,15 +1644,6 @@ fn merge_object(office: &mut Value, key: &str, patch: &Value) {
         merged.insert(name.clone(), value.clone());
     }
     office[key] = Value::Object(merged);
-}
-
-fn locale_of(input: &Map<String, Value>) -> String {
-    let locale = text(input, "locale");
-    if locale == "en-US" {
-        "en-US".to_string()
-    } else {
-        "de-DE".to_string()
-    }
 }
 
 fn text<'a>(input: &'a Map<String, Value>, key: &str) -> &'a str {

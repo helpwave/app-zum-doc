@@ -113,7 +113,7 @@ export function doctorsOfficeSpecializationIds(office: {
 export type DoctorsOffice = {
   id: string,
   name: string,
-  specialization: string,
+  specialization?: string,
   specializationIds: string[],
   imageUri?: string,
   phoneNumber?: string,

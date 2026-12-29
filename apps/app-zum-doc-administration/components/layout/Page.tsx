@@ -18,11 +18,10 @@ import {
   Pill,
   Users
 } from 'lucide-react'
-import { toAppLocale } from '@app-zum-doc/core/api'
 import { usePracticeOverview } from '@/hooks'
 import { AppHeaderActions } from '@/components/layout/app-header-actions'
 import { NavLabel } from '@/components/layout/nav-label'
-import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
+import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
 import {
   activeNavUrl,
   practiceOfficeId,
@@ -42,12 +41,9 @@ export const Page = ({
   noScrolling,
 }: PageProps) => {
   const translation = useAdministrationTranslation()
-  const { locale: localizationLocale } = useLocale()
-  const locale = toAppLocale(localizationLocale)
   const overviewQuery = usePracticeOverview({
     parameters: {
       officeId: practiceOfficeId,
-      locale,
     },
   })
   const counts = overviewQuery.data
