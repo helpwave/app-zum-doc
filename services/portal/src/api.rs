@@ -32,7 +32,7 @@ struct Store {
     inbox_key_id: String,
     inbox_public: [u8; 32],
     key_store: std::path::PathBuf,
-    portal_id: String,
+    user_id: String,
     processed_since_ack: u32,
     last_ack_check: u128,
 }
@@ -69,8 +69,8 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             raw,
             inbox_key_id,
             inbox_public,
-            key_store,
-            portal_id: hex_key(&crate::portal_id_from_public(identity.signer.public())),
+            key_store: key_store.clone(),
+            user_id: String::new(),
             processed_since_ack: 0,
             last_ack_check: unix_millis(),
         })),
@@ -80,11 +80,12 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let relay_practice = practice_id.clone();
     let relay_inbox = inbox.clone();
     let relay_signer = identity.signer;
+    let relay_keys = key_store.clone();
     tokio::spawn(async move {
         watch_inbox(watched, practice_id, inbox).await;
     });
     tokio::spawn(async move {
-        run_relay_queue(relay_store, relay_practice, relay_inbox, relay_signer).await;
+        run_relay_queue(relay_store, relay_practice, relay_inbox, relay_signer, relay_keys).await;
     });
     let mut app = Router::new()
         .route("/health", get(health))
@@ -279,24 +280,45 @@ async fn run_relay_queue(
     practice_id: String,
     inbox: crate::InboxKeys,
     signer: openmls_basic_credential::SignatureKeyPair,
+    key_store: std::path::PathBuf,
 ) {
-    let mut session = match crate::PracticeSession::open(practice_id, inbox, signer) {
+    let relay = crate::relay_http::RelayHttp::from_env();
+    let identity = loop {
+        match crate::load_or_register_relay_identity(&key_store, &relay).await {
+            Ok(identity) => break identity,
+            Err(err) => {
+                eprintln!("portal relay identity: {err}");
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        }
+    };
+    if let Ok(mut locked) = store.lock() {
+        locked.user_id = hex_key(&identity.user_id);
+    }
+    let credential = loop {
+        match crate::load_or_issue_mls_credential(&key_store, &relay, &identity, signer.public()).await {
+            Ok(credential) => break credential,
+            Err(err) => {
+                eprintln!("portal mls credential: {err}");
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        }
+    };
+    let mut session = match crate::PracticeSession::open(practice_id, inbox, signer, credential) {
         Ok(session) => session,
         Err(err) => {
             eprintln!("portal mls: {err}");
             return;
         }
     };
-    let relay = crate::relay_http::RelayHttp::from_env();
-    let portal_id = session.portal_id();
     loop {
-        if let Err(err) = deliver_group_jobs(&store, &mut session, &relay, portal_id).await {
+        if let Err(err) = deliver_group_jobs(&store, &mut session, &relay, &identity).await {
             eprintln!("portal group: {err}");
         }
-        if let Err(err) = deliver_outgoing(&store, &mut session, &relay, portal_id).await {
+        if let Err(err) = deliver_outgoing(&store, &mut session, &relay, &identity).await {
             eprintln!("portal outgoing: {err}");
         }
-        if let Err(err) = collect_incoming(&store, &mut session, &relay, portal_id).await {
+        if let Err(err) = collect_incoming(&store, &mut session, &relay, &identity).await {
             eprintln!("portal incoming: {err}");
         }
         if let Err(err) = process_appointments(&store).await {
@@ -305,7 +327,7 @@ async fn run_relay_queue(
         if let Err(err) = send_due_acknowledgements(&store).await {
             eprintln!("portal acknowledgement: {err}");
         }
-        if let Err(err) = deliver_outgoing(&store, &mut session, &relay, portal_id).await {
+        if let Err(err) = deliver_outgoing(&store, &mut session, &relay, &identity).await {
             eprintln!("portal outgoing: {err}");
         }
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -316,7 +338,7 @@ async fn deliver_group_jobs(
     store: &Arc<Mutex<Store>>,
     session: &mut crate::PracticeSession,
     relay: &crate::relay_http::RelayHttp,
-    portal_id: [u8; 16],
+    identity: &crate::RelayIdentity,
 ) -> Result<(), String> {
     let jobs = {
         let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
@@ -328,14 +350,14 @@ async fn deliver_group_jobs(
             continue;
         }
         if job["group"].as_str().unwrap_or("").is_empty() {
-            let device = decode_hex(job["device"].as_str().unwrap_or("")).map_err(|_| "device id is invalid".to_string())?;
-            let device: [u8; 16] = device.try_into().map_err(|_| "device id is invalid".to_string())?;
+            let user_id = decode_hex(job["userId"].as_str().unwrap_or("")).map_err(|_| "user id is invalid".to_string())?;
+            let user_id: [u8; 16] = user_id.try_into().map_err(|_| "user id is invalid".to_string())?;
             let key_package = STANDARD
                 .decode(job["keyPackage"].as_str().unwrap_or("").trim())
                 .map_err(|_| "key package is invalid".to_string())?;
-            let created = relay.create_group(0, &portal_id).await?;
+            let created = relay.create_group(0, &identity.user_id).await?;
             let group_id: [u8; 16] = created.as_slice().try_into().map_err(|_| "group id is invalid".to_string())?;
-            let admitted = session.admit(device, &key_package, group_id).map_err(|err| err.to_string())?;
+            let admitted = session.admit(user_id, &key_package, group_id).map_err(|err| err.to_string())?;
             job["group"] = json!(hex_key(&admitted.group));
             job["epoch"] = json!(admitted.epoch);
             job["welcome"] = json!(STANDARD.encode(admitted.welcome));
@@ -345,12 +367,13 @@ async fn deliver_group_jobs(
         }
         if job["delivered"].as_bool() != Some(true) {
             let group = decode_hex(job["group"].as_str().unwrap_or("")).map_err(|_| "group id is invalid".to_string())?;
+            let user_id = decode_hex(job["userId"].as_str().unwrap_or("")).map_err(|_| "user id is invalid".to_string())?;
             let device = decode_hex(job["device"].as_str().unwrap_or("")).map_err(|_| "device id is invalid".to_string())?;
             let welcome = STANDARD
                 .decode(job["welcome"].as_str().unwrap_or("").trim())
                 .map_err(|_| "welcome is invalid".to_string())?;
             let epoch = job["epoch"].as_u64().unwrap_or(0);
-            relay.add_member(&group, &device, epoch).await?;
+            relay.add_member(&group, &user_id, epoch).await?;
             relay.post_welcome(&group, &device, epoch, &welcome).await?;
             job["delivered"] = json!(true);
             let mut locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
@@ -368,7 +391,7 @@ async fn deliver_outgoing(
     store: &Arc<Mutex<Store>>,
     session: &mut crate::PracticeSession,
     relay: &crate::relay_http::RelayHttp,
-    portal_id: [u8; 16],
+    identity: &crate::RelayIdentity,
 ) -> Result<(), String> {
     let jobs = {
         let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
@@ -417,7 +440,7 @@ async fn deliver_outgoing(
                 }
             }
         };
-        let posted = relay.post_message(&sealed.group, &portal_id, sealed.epoch, &sealed.message).await?;
+        let posted = relay.post_message(&sealed.group, identity, sealed.epoch, &sealed.message).await?;
         let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
         let metadata = crate::messages::MetadataRow {
             group_id: job.group_id.clone(),
@@ -435,7 +458,7 @@ async fn deliver_outgoing(
                 &metadata,
                 parsed["acknowledgedFrom"].as_i64().unwrap_or(0),
                 parsed["acknowledgedUntil"].as_i64().unwrap_or(0),
-                &locked.portal_id,
+                &locked.user_id,
                 parsed["status"].as_str().unwrap_or("processed"),
             )?;
         } else if job.message_type == "request" {
@@ -463,13 +486,13 @@ async fn collect_incoming(
     store: &Arc<Mutex<Store>>,
     session: &mut crate::PracticeSession,
     relay: &crate::relay_http::RelayHttp,
-    portal_id: [u8; 16],
+    identity: &crate::RelayIdentity,
 ) -> Result<(), String> {
     let cursor = {
         let locked = store.lock().map_err(|_| "portal is unavailable".to_string())?;
         locked.messages.relay_cursor()?
     };
-    let items = relay.messages(&portal_id, cursor).await?;
+    let items = relay.messages(&identity.device_id, cursor).await?;
     if items.is_empty() {
         return Ok(());
     }
@@ -616,7 +639,7 @@ async fn send_due_acknowledgements(store: &Arc<Mutex<Store>>) -> Result<(), Stri
             if pending_ack {
                 None
             } else {
-                locked.messages.unacked_range(&group_id, &locked.portal_id)?
+                locked.messages.unacked_range(&group_id, &locked.user_id)?
             }
         };
         let Some((from, until, status)) = range else {
@@ -723,8 +746,14 @@ impl Store {
     fn dispatch(&mut self, method: &str, args: &[Value]) -> Result<Value, String> {
         self.refresh_today();
         match method {
-            "fetchPracticePatients" => Ok(Value::Array(self.patients().clone())),
+            "fetchPracticePatients" => Ok(Value::Array(
+                self.patients()
+                    .iter()
+                    .map(crate::identification::with_patient_identification)
+                    .collect(),
+            )),
             "createPracticePatient" => self.create_patient(object_arg(args, 0)?),
+            "createPatientIdentificationCode" => self.create_patient_identification_code(object_arg(args, 0)?),
             "deletePracticePatient" => self.delete_patient(string_arg(args, 0)?),
             "setPracticePatientBlocked" => self.set_blocked(object_arg(args, 0)?),
             "fetchPracticeOverview" => self.overview(object_arg(args, 0)?),
@@ -792,9 +821,48 @@ impl Store {
             "insuranceCardCurrent": true,
             "blocked": false,
         });
+        let patient = crate::identification::with_patient_identification(&patient);
         let patients = self.raw["patients"].as_array_mut().expect("patients");
         patients.insert(0, patient.clone());
         Ok(patient)
+    }
+
+    fn create_patient_identification_code(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
+        let profile_id = text(input, "profileId").trim().to_string();
+        let duration = text(input, "duration").trim();
+        let seconds = crate::identification::duration_seconds(duration)
+            .ok_or_else(|| "Bitte eine gültige Laufzeit wählen.".to_string())?;
+        let patient = self
+            .patients()
+            .iter()
+            .find(|patient| patient["id"].as_str() == Some(profile_id.as_str()))
+            .cloned()
+            .ok_or_else(|| "Profil nicht gefunden.".to_string())?;
+        if patient["blocked"].as_bool() == Some(true) {
+            return Err("Dieser Patient ist gesperrt.".to_string());
+        }
+        let doctor_id = self.raw["directoryPracticeId"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Die Praxis ist im Verzeichnis nicht registriert.".to_string())?
+            .to_string();
+        let mut code = crate::identification::random_code();
+        for _ in 0..8 {
+            if !self.records.identification_code_exists(&code)? {
+                break;
+            }
+            code = crate::identification::random_code();
+        }
+        if self.records.identification_code_exists(&code)? {
+            return Err("Der Identifikationscode konnte nicht erzeugt werden.".to_string());
+        }
+        let expires_at = crate::identification::expires_at(seconds);
+        self.records.insert_identification_code(&code, &profile_id, expires_at)?;
+        Ok(json!({
+            "code": code,
+            "expiresAt": { "$date": expires_at.to_rfc3339_opts(SecondsFormat::Millis, true) },
+            "doctorId": doctor_id,
+        }))
     }
 
     fn delete_patient(&mut self, profile_id: &str) -> Result<Value, String> {
@@ -818,7 +886,7 @@ impl Store {
             return Err("Profil nicht gefunden.".to_string());
         };
         patient["blocked"] = json!(blocked);
-        Ok(patient.clone())
+        Ok(crate::identification::with_patient_identification(patient))
     }
 
     fn practice_requests(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
@@ -874,32 +942,35 @@ impl Store {
         let mut lookup = Map::new();
         lookup.insert("id".to_string(), json!(request_id));
         let current = self.practice_request(&lookup)?;
-        let chosen = optional_text(input, "profileId").unwrap_or("new");
-        let patient = if chosen != "new" {
+        let chosen = optional_text(input, "profileId").unwrap_or("");
+        let patient = if chosen == "new" {
+            self.create_patient_from_chat(&current)?
+        } else if chosen.is_empty() {
+            crate::identification::unknown_patient(&current["identification"])
+        } else {
             self.patients()
                 .iter()
                 .find(|patient| patient["id"].as_str() == Some(chosen))
                 .cloned()
                 .ok_or_else(|| "Profil nicht gefunden.".to_string())?
-        } else {
-            self.create_patient_from_chat(&current)?
         };
         let preview = current["message"]
             .as_str()
             .filter(|message| !message.trim().is_empty())
             .unwrap_or_else(|| current["title"].as_str().unwrap_or(""))
             .to_string();
+        let user_id = current["userId"].as_str().unwrap_or("").to_string();
         let device = current["device"].as_str().unwrap_or("").to_string();
         let key_package = current["keyPackage"].as_str().unwrap_or("").to_string();
-        if device.len() != 32 || key_package.is_empty() {
+        if user_id.len() != 32 || device.len() != 32 || key_package.is_empty() {
             return Err("Das Schlüsselpaket fehlt.".to_string());
         }
         self.attach_request_patient(request_id, &patient);
-        self.enqueue_group_job(request_id, &device, &key_package, &preview, &patient);
+        self.enqueue_group_job(request_id, &user_id, &device, &key_package, &preview, &patient);
         Ok(())
     }
 
-    fn enqueue_group_job(&mut self, request_id: &str, device: &str, key_package: &str, preview: &str, patient: &Value) {
+    fn enqueue_group_job(&mut self, request_id: &str, user_id: &str, device: &str, key_package: &str, preview: &str, patient: &Value) {
         if !self.raw.get("groupJobs").is_some_and(Value::is_array) {
             self.raw["groupJobs"] = json!([]);
         }
@@ -909,6 +980,7 @@ impl Store {
         }
         jobs.push(json!({
             "requestId": request_id,
+            "userId": user_id,
             "device": device,
             "keyPackage": key_package,
             "preview": preview,
@@ -921,9 +993,24 @@ impl Store {
     }
 
     fn create_patient_from_chat(&mut self, request: &Value) -> Result<Value, String> {
-        let first_name = request["firstName"].as_str().unwrap_or("").trim().to_string();
-        let last_name = request["lastName"].as_str().unwrap_or("").trim().to_string();
-        let date_of_birth = request["dateOfBirth"].clone();
+        let personal = &request["identification"]["personalInformation"];
+        let first_name = personal["firstName"]
+            .as_str()
+            .or_else(|| request["firstName"].as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let last_name = personal["lastName"]
+            .as_str()
+            .or_else(|| request["lastName"].as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let date_of_birth = if personal["birthDate"].is_null() {
+            request["dateOfBirth"].clone()
+        } else {
+            personal["birthDate"].clone()
+        };
         if first_name.is_empty() || last_name.is_empty() || date_key(&date_of_birth).is_empty() {
             return Err("Bitte Vorname, Nachname und Geburtsdatum angeben.".to_string());
         }
@@ -952,6 +1039,7 @@ impl Store {
             "insuranceCardCurrent": true,
             "blocked": false,
         });
+        let patient = crate::identification::with_patient_identification(&patient);
         let patients = self.raw["patients"].as_array_mut().expect("patients");
         patients.insert(0, patient.clone());
         Ok(patient)
@@ -959,9 +1047,6 @@ impl Store {
 
     fn ensure_conversation(&mut self, patient: &Value, preview: &str, channel: &Value) {
         let profile_id = patient["id"].as_str().unwrap_or("").to_string();
-        if profile_id.is_empty() {
-            return;
-        }
         let conversation_id = channel["group"].as_str().unwrap_or("").to_string();
         if conversation_id.is_empty() {
             return;
@@ -972,9 +1057,16 @@ impl Store {
         if exists {
             return;
         }
-        let name = patient_name(patient);
+        let name = {
+            let named = patient_name(patient).trim().to_string();
+            if named.is_empty() {
+                "Unknown patient".to_string()
+            } else {
+                named
+            }
+        };
         let time = tagged_now();
-        let message_id = format!("practice-msg-{profile_id}-open");
+        let message_id = format!("practice-msg-{conversation_id}-open");
         let preview_text = preview.trim().to_string();
         self.raw["conversations"]
             .as_array_mut()
@@ -997,7 +1089,7 @@ impl Store {
                 "unreadCount": 1,
             }));
         let welcome = "Willkommen. Sie können jetzt Nachrichten senden.";
-        let welcome_id = format!("practice-msg-{profile_id}-welcome");
+        let welcome_id = format!("practice-msg-{conversation_id}-welcome");
         if let Some(conversation) = self
             .raw["conversations"]
             .as_array_mut()
@@ -1013,7 +1105,7 @@ impl Store {
             conversation["unreadCount"] = json!(1);
         }
         let epoch = channel["epoch"].as_i64().unwrap_or(0);
-        let device = channel["device"].as_str().unwrap_or("").to_string();
+        let patient_user_id = channel["userId"].as_str().unwrap_or("").to_string();
         let now = unix_millis() as i64;
         let _ = self.messages.save_text(
             &crate::messages::MetadataRow {
@@ -1023,7 +1115,7 @@ impl Store {
                 server_received_at: now,
                 received_at: now,
                 send_at: now,
-                sender_id: device.clone(),
+                sender_id: patient_user_id.clone(),
                 message_type: "text".to_string(),
             },
             &preview_text,
@@ -1031,7 +1123,7 @@ impl Store {
         let _ = self.messages.remember_members(
             &conversation_id,
             epoch,
-            &[self.portal_id.clone(), device],
+            &[self.user_id.clone(), patient_user_id],
         );
         self.queue_outgoing(&conversation_id, welcome);
     }
@@ -1187,6 +1279,7 @@ impl Store {
         Ok(json!({
             "name": office["name"].clone(),
             "address": office["address"].clone(),
+            "doctorId": self.raw["directoryPracticeId"].as_str().filter(|value| !value.is_empty()),
         }))
     }
 
@@ -1251,7 +1344,7 @@ impl Store {
                 conversation["unreadCount"] = json!(0);
             }
         }
-        self.messages.mark_readable_read(conversation_id, &self.portal_id)?;
+        self.messages.mark_readable_read(conversation_id, &self.user_id)?;
         Ok(Value::Array(self.conversations().clone()))
     }
 
@@ -1439,20 +1532,19 @@ impl Store {
         if opened.t != "pair" {
             return false;
         }
+        let user_id = hex_key(&opened.user_id);
         let device = hex_key(&opened.device);
         let request_id = hex_key(&opened.id);
         if self.requests().iter().any(|request| request["id"].as_str() == Some(request_id.as_str())) {
             return false;
         }
+        if !opened.identification.is_valid() {
+            return false;
+        }
         let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser").to_string();
-        let time = tagged_now();
-        let birth = json!({ "$date": "1990-01-01T00:00:00.000Z" });
-        let patient = json!({
-            "id": "",
-            "firstName": "Patient",
-            "lastName": "Anfrage",
-            "dateOfBirth": birth,
-        });
+        let identification = crate::identification::identification_json(&opened.identification);
+        let (first_name, last_name, birth) = crate::identification::display_fields(&opened.identification);
+        let patient = crate::identification::unknown_patient(&identification);
         let Some(office) = self.raw["offices"]
             .as_array()
             .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id.as_str())))
@@ -1470,21 +1562,53 @@ impl Store {
             "title": "chatRequest",
             "profileId": "",
             "message": opened.text,
-            "firstName": "Patient",
-            "lastName": "Anfrage",
+            "firstName": first_name,
+            "lastName": last_name,
             "dateOfBirth": birth,
+            "identification": identification,
+            "userId": user_id,
             "device": device,
             "keyPackage": STANDARD.encode(&opened.kp),
             "practiceId": practice_id,
             "doctorsOffice": office,
             "patient": patient,
         }));
-        let _ = time;
+        if let Some(code) = opened.identification.patient_code.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+            if let Some(patient_id) = self.usable_identification_patient(code) {
+                let mut accept = Map::new();
+                accept.insert("profileId".to_string(), json!(patient_id));
+                if self.accept_chat_request(&accept, &request_id).is_ok() {
+                    let _ = self.records.mark_identification_code_used(code);
+                    if let Some(requests) = self.raw["requests"].as_array_mut() {
+                        for request in requests {
+                            if request["id"].as_str() == Some(request_id.as_str()) {
+                                request["status"] = json!("confirmed");
+                            }
+                        }
+                    }
+                }
+            }
+        }
         true
     }
 
+    fn usable_identification_patient(&self, code: &str) -> Option<String> {
+        let stored = self.records.identification_code(code).ok().flatten()?;
+        if stored.used_at.is_some() || stored.expires_at <= Utc::now() {
+            return None;
+        }
+        let patient = self
+            .patients()
+            .iter()
+            .find(|patient| patient["id"].as_str() == Some(stored.patient_id.as_str()))?;
+        if patient["blocked"].as_bool() == Some(true) {
+            return None;
+        }
+        Some(stored.patient_id)
+    }
+
     fn process_pending_appointments(&mut self) -> Result<(), String> {
-        let pending = self.appointments.pending_patient_requests(&self.portal_id)?;
+        let pending = self.appointments.pending_patient_requests(&self.user_id)?;
         for item in pending {
             self.handle_patient_appointment(&item)?;
         }
@@ -1659,7 +1783,7 @@ impl Store {
     fn sender_is_conversation_patient(&self, group_id: &str, sender_id: &str) -> bool {
         self.conversations().iter().any(|conversation| {
             conversation["id"].as_str() == Some(group_id)
-                && conversation["channel"]["device"].as_str() == Some(sender_id)
+                && conversation["channel"]["userId"].as_str() == Some(sender_id)
         })
     }
 
@@ -1668,6 +1792,22 @@ impl Store {
             .requests()
             .into_iter()
             .filter(|request| request["kind"].as_str() != Some("appointment"))
+            .map(|request| {
+                if request["kind"].as_str() != Some("chat") {
+                    return request;
+                }
+                let mut next = request;
+                if next["identification"].is_null() {
+                    next["identification"] = json!({
+                        "personalInformation": {
+                            "firstName": next["firstName"].clone(),
+                            "lastName": next["lastName"].clone(),
+                            "birthDate": next["dateOfBirth"].clone(),
+                        }
+                    });
+                }
+                next
+            })
             .collect::<Vec<_>>();
         for case in self.appointments.list_cases()? {
             if let Some(request) = self.appointment_request_json(&case)? {
@@ -1786,10 +1926,10 @@ impl Store {
             let status = match self.messages.group_status(conversation_id, row.metadata.epoch, row.metadata.sequence_number)? {
                 Some(status) if status == "read" => "read",
                 Some(status) if status == "processed" || status == "received" => "received",
-                _ if row.metadata.sender_id == self.portal_id => "sent",
+                _ if row.metadata.sender_id == self.user_id => "sent",
                 _ => "received",
             };
-            messages.push(crate::messages::chat_json(&row, &self.portal_id, status));
+            messages.push(crate::messages::chat_json(&row, &self.user_id, status));
         }
         for pending in pending {
             if pending.message_type != "acknowledgement" {
@@ -1824,12 +1964,22 @@ impl Store {
         }
         let preview = job["preview"].as_str().unwrap_or("").to_string();
         let channel = json!({
+            "userId": job["userId"].clone(),
             "device": job["device"].clone(),
             "group": job["group"].clone(),
             "epoch": job["epoch"].clone(),
             "welcome": job["welcome"].clone(),
         });
         self.ensure_conversation(&job["patient"], &preview, &channel);
+        if let Some(conversation_id) = channel["group"].as_str() {
+            if let Some(requests) = self.raw["requests"].as_array_mut() {
+                for request in requests {
+                    if request["id"].as_str() == Some(request_id) {
+                        request["conversationId"] = json!(conversation_id);
+                    }
+                }
+            }
+        }
         if let Some(jobs) = self.raw["groupJobs"].as_array_mut() {
             jobs.retain(|job| job["requestId"].as_str() != Some(request_id));
         }
@@ -1870,7 +2020,7 @@ impl Store {
             .conversations()
             .iter()
             .find(|conversation| conversation["id"].as_str() == Some(group))
-            .and_then(|conversation| conversation["channel"]["device"].as_str())
+            .and_then(|conversation| conversation["channel"]["userId"].as_str())
             .unwrap_or("")
             .to_string();
         let epoch = self

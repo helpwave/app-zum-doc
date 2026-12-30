@@ -1,11 +1,22 @@
 import type {
   PostedRelayMessage,
   PulledRelayMessage,
+  RelayIdentity,
   RelayItemMeta,
   RelayProvider,
   Welcome,
 } from "@app-zum-doc/message-layer-security-core"
-import { deleteWelcome, encodeBase64, hex, postMessage, pullMessages, pullWelcomes } from "./relay-http.ts"
+import {
+  deleteWelcome,
+  deviceKnown as lookupDevice,
+  encodeBase64,
+  hex,
+  issueCredential as requestCredential,
+  postMessage,
+  pullMessages,
+  pullWelcomes,
+  registerUser as createRelayUser,
+} from "./relay-http.ts"
 
 export class PollingRelayProvider implements RelayProvider {
   private deviceId = new Uint8Array()
@@ -17,11 +28,35 @@ export class PollingRelayProvider implements RelayProvider {
   private readonly host: string
   private readonly port: number
   private readonly intervalSeconds: number
+  private identity: RelayIdentity | null = null
 
   constructor(host: string, port: number, intervalSeconds: number) {
     this.host = host
     this.port = port
     this.intervalSeconds = intervalSeconds
+  }
+
+  setIdentity(identity: RelayIdentity): void {
+    this.identity = identity
+  }
+
+  deviceKnown(deviceId: Uint8Array): Promise<boolean> {
+    return lookupDevice(this.host, this.port, deviceId)
+  }
+
+  registerUser(
+    userPublicKey: Uint8Array,
+    devicePublicKey: Uint8Array,
+  ): Promise<{ userId: Uint8Array, deviceId: Uint8Array } | "conflict"> {
+    return createRelayUser(this.host, this.port, userPublicKey, devicePublicKey)
+  }
+
+  issueCredential(
+    userId: Uint8Array,
+    mlsPublicKey: Uint8Array,
+    userSignature: Uint8Array,
+  ): Promise<{ leaf: Uint8Array, ca: Uint8Array }> {
+    return requestCredential(this.host, this.port, userId, mlsPublicKey, userSignature)
   }
 
   async start(
@@ -49,9 +84,19 @@ export class PollingRelayProvider implements RelayProvider {
     this.notifyClose()
   }
 
-  send(group: Uint8Array, epoch: number, message: Uint8Array): Promise<PostedRelayMessage> {
+  async send(
+    group: Uint8Array,
+    epoch: number,
+    message: Uint8Array,
+    userSignature: Uint8Array,
+    deviceSignature: Uint8Array,
+  ): Promise<PostedRelayMessage> {
+    const identity = this.requireIdentity()
     return postMessage(this.host, this.port, `/groups/${hex(group)}/message`, {
-      sender: hex(this.deviceId),
+      userId: hex(identity.userId),
+      deviceId: hex(identity.deviceId),
+      userSignature: encodeBase64(userSignature),
+      deviceSignature: encodeBase64(deviceSignature),
       epoch,
       message: encodeBase64(message),
     })
@@ -96,6 +141,13 @@ export class PollingRelayProvider implements RelayProvider {
     for (const listener of this.closeListeners) {
       listener()
     }
+  }
+
+  private requireIdentity(): RelayIdentity {
+    if (this.identity === null) {
+      throw new Error("relay identity is missing")
+    }
+    return this.identity
   }
 }
 

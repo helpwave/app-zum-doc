@@ -140,7 +140,7 @@ impl AppointmentStore {
         Ok(mapped)
     }
 
-    pub fn pending_patient_requests(&self, portal_id: &str) -> Result<Vec<RequestMessageRow>, String> {
+    pub fn pending_patient_requests(&self, user_id: &str) -> Result<Vec<RequestMessageRow>, String> {
         let mut connection = self.connection()?;
         let rows = request_messages::table
             .order((request_messages::group_id.asc(), request_messages::sequence_number.asc()))
@@ -151,7 +151,7 @@ impl AppointmentStore {
         let mut pending = Vec::new();
         for row in rows {
             let mapped = self.with_metadata(request_from(row))?;
-            if mapped.sender_id == portal_id || mapped.sender_id.is_empty() {
+            if mapped.sender_id == user_id || mapped.sender_id.is_empty() {
                 continue;
             }
             if mapped.command.get("handled").and_then(Value::as_bool) == Some(true) {

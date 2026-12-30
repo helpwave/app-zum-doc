@@ -9,7 +9,9 @@ use axum::{Json, Router};
 use ee2e_message_relay::{RelayClient, Role};
 use portal::board::{Board, ChatMessage, InboxMessage, Summary};
 use portal::{
-    inbox_key_store_path, load_inbox_keys, load_or_create_mls_identity, required_practice_id, InboxClient, PortalRecords,
+    inbox_key_store_path, load_inbox_keys, load_or_create_mls_identity, load_or_issue_mls_credential,
+    load_or_register_relay_identity, required_practice_id,
+    InboxClient, PortalRecords,
     PracticeSession,
 };
 use rand::RngCore;
@@ -21,6 +23,7 @@ use tokio::sync::Mutex;
 struct Portal {
     session: Mutex<PracticeSession>,
     relay: RelayClient,
+    identity: portal::RelayIdentity,
     board: Board,
 }
 
@@ -42,12 +45,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key_store = inbox_key_store_path()?;
     let inbox_key = load_inbox_keys(&records, &key_store)?;
     let identity = load_or_create_mls_identity(&key_store)?;
-    let session = PracticeSession::open(practice_id.clone(), inbox_key, identity.signer)?;
-    let portal_id = session.portal_id();
-    let (relay, mut items, _welcomes) = connect_relay(&relay_addr, portal_id).await?;
+    let relay_http = portal::relay_http::RelayHttp::from_env();
+    let relay_identity = loop {
+        match load_or_register_relay_identity(&key_store, &relay_http).await {
+            Ok(identity) => break identity,
+            Err(err) => {
+                eprintln!("portal relay identity: {err}");
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        }
+    };
+    let credential = loop {
+        match load_or_issue_mls_credential(&key_store, &relay_http, &relay_identity, identity.signer.public()).await {
+            Ok(credential) => break credential,
+            Err(err) => {
+                eprintln!("portal mls credential: {err}");
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        }
+    };
+    let session = PracticeSession::open(practice_id.clone(), inbox_key, identity.signer, credential)?;
+    let (relay, mut items, _welcomes) = connect_relay(&relay_addr, relay_identity.user_id).await?;
     let state = Arc::new(Portal {
         session: Mutex::new(session),
         relay,
+        identity: relay_identity,
         board: Board::default(),
     });
     let reader = state.clone();
@@ -57,9 +79,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             match handled {
                 Ok(Some(handled)) => {
                     reader.board.add_chat(&incoming.group, "incoming", &handled.text).await;
+                    let (user_signature, device_signature) = reader.identity.sign_message(
+                        &handled.reply.group,
+                        handled.reply.epoch,
+                        &handled.reply.message,
+                    );
                     if let Err(err) = reader
                         .relay
-                        .send_message(handled.reply.group.clone(), handled.reply.epoch, handled.reply.message)
+                        .send_message(
+                            handled.reply.group.clone(),
+                            handled.reply.epoch,
+                            reader.identity.user_id.to_vec(),
+                            reader.identity.device_id.to_vec(),
+                            user_signature,
+                            device_signature,
+                            handled.reply.message,
+                        )
                         .await
                     {
                         eprintln!("portal echo: {err}");
@@ -132,7 +167,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn connect_relay(
     addr: &str,
-    portal_id: [u8; 16],
+    user_id: [u8; 16],
 ) -> Result<
     (
         RelayClient,
@@ -142,7 +177,7 @@ async fn connect_relay(
     Box<dyn std::error::Error>,
 > {
     loop {
-        match RelayClient::connect(addr, Role::Portal, portal_id.to_vec()).await {
+        match RelayClient::connect(addr, Role::Portal, user_id.to_vec()).await {
             Ok(connected) => return Ok(connected),
             Err(err) => {
                 eprintln!("portal waiting for message broker: {err}");
@@ -162,6 +197,10 @@ async fn accept_inbox(portal: &Portal, message: &inbox_server::InboxEncryptedMes
                 return;
             }
         };
+        let Ok(user_id) = <[u8; 16]>::try_from(request.user_id.as_slice()) else {
+            eprintln!("portal inbox: user id must be 16 bytes");
+            return;
+        };
         let Ok(device) = <[u8; 16]>::try_from(request.device.as_slice()) else {
             eprintln!("portal inbox: device id must be 16 bytes");
             return;
@@ -171,18 +210,18 @@ async fn accept_inbox(portal: &Portal, message: &inbox_server::InboxEncryptedMes
         let at = request.ts;
         let mut group_id = [0u8; 16];
         rand::rngs::OsRng.fill_bytes(&mut group_id);
-        match session.admit(device, &request.kp, group_id) {
-            Ok(admitted) => (device, text, id, at, admitted),
+        match session.admit(user_id, &request.kp, group_id) {
+            Ok(admitted) => (user_id, device, text, id, at, admitted),
             Err(err) => {
                 eprintln!("portal inbox: {err}");
                 return;
             }
         }
     };
-    let (device, text, id, at, admitted) = opened;
+    let (user_id, device, text, id, at, admitted) = opened;
     if let Err(err) = portal
         .relay
-        .register_group(admitted.group.clone(), admitted.epoch, vec![device.to_vec()])
+        .register_group(admitted.group.clone(), admitted.epoch, vec![user_id.to_vec()])
         .await
     {
         eprintln!("portal group: {err}");

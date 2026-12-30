@@ -1,8 +1,10 @@
-import { Ban, CircleCheck, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Ban, CircleCheck, QrCode, Trash2 } from 'lucide-react'
 import {
   Button,
   Chip,
   ConfirmDialog,
+  Select,
   TabList,
   TabPanel,
   TabSwitcher
@@ -15,9 +17,27 @@ import {
   patientAgeYears,
   patientProfileFullName,
   type AppLocale,
+  type IdentificationCodeDuration,
+  type PatientIdentificationCode,
   type PracticePatient
 } from '@app-zum-doc/core/api'
+import { useCreatePatientIdentificationCode } from '@/hooks'
+import { IdentificationQr } from '@/components/patients/identification-qr'
 import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslation'
+
+const identificationDurations: IdentificationCodeDuration[] = ['15min', '6h', '1day']
+
+function durationLabel(
+  duration: IdentificationCodeDuration
+): 'identificationDuration15min' | 'identificationDuration6h' | 'identificationDuration1day' {
+  if (duration === '6h') {
+    return 'identificationDuration6h'
+  }
+  if (duration === '1day') {
+    return 'identificationDuration1day'
+  }
+  return 'identificationDuration15min'
+}
 
 export function PatientDetailPanel({
   patient,
@@ -26,6 +46,7 @@ export function PatientDetailPanel({
   onToggleBlocked,
   isDeleting = false,
   isBlocking = false,
+  showIdentificationCode = false,
 }: {
   patient: PracticePatient,
   locale: AppLocale,
@@ -33,11 +54,19 @@ export function PatientDetailPanel({
   onToggleBlocked?: () => void,
   isDeleting?: boolean,
   isBlocking?: boolean,
+  showIdentificationCode?: boolean,
 }) {
   const t = useAdministrationTranslation()
   const company = findInsuranceCompany(patient.insurance.insuranceProviderId)
   const age = patientAgeYears(patient.dateOfBirth)
   const name = patientProfileFullName(patient)
+  const createCode = useCreatePatientIdentificationCode()
+  const [duration, setDuration] = useState<IdentificationCodeDuration>('15min')
+  const [createdCode, setCreatedCode] = useState<PatientIdentificationCode | null>(null)
+
+  useEffect(() => {
+    setCreatedCode(null)
+  }, [patient.id])
 
   return (
     <aside className="patient-detail-panel">
@@ -124,6 +153,61 @@ export function PatientDetailPanel({
           )}
         </TabPanel>
       </TabSwitcher>
+      {showIdentificationCode && (
+        <div className="flex-col-3 mt-6">
+          <h3 className="typography-title-sm text-primary">{t('identificationCode')}</h3>
+          <Select
+            value={duration}
+            onValueChange={(next) => {
+              if (next === '15min' || next === '6h' || next === '1day') {
+                setDuration(next)
+              }
+            }}
+          >
+            {identificationDurations.map((value) => (
+              <Select.Option
+                key={value}
+                value={value}
+                label={t(durationLabel(value))}
+              />
+            ))}
+          </Select>
+          <Button
+            color="primary"
+            className="self-start !min-w-0"
+            isProcessing={createCode.isPending}
+            disabled={patient.blocked}
+            onClick={() => {
+              createCode.mutate({
+                profileId: patient.id,
+                duration,
+              }, {
+                onSuccess: (code) => {
+                  setCreatedCode(code)
+                },
+              })
+            }}
+          >
+            <QrCode className="size-4" />
+            {t('createIdentificationCode')}
+          </Button>
+          {createdCode && (
+            <div className="flex-col-2">
+              <p className="typography-title-sm">{createdCode.code}</p>
+              <p className="text-description">
+                {t('identificationCodeExpires', {
+                  time: formatPatientDateTimeLong(createdCode.expiresAt, locale),
+                })}
+              </p>
+              <IdentificationQr
+                doctorId={createdCode.doctorId}
+                patientCode={createdCode.code}
+                label={t('identificationQr')}
+              />
+            </div>
+          )}
+        </div>
+      )}
       {onDelete && onToggleBlocked && (
         <div className="flex-row-2 flex-wrap mt-6">
           <Button
@@ -151,6 +235,8 @@ export function PatientDetailPanel({
     </aside>
   )
 }
+
+
 
 export function DeletePatientDialog({
   patient,

@@ -1,4 +1,10 @@
-import type { ChatMessage, ReadRange, StoredConversation } from "@app-zum-doc/message-layer-security-core"
+import type {
+  ChatMessage,
+  ReadRange,
+  StoredConversation,
+  StoredPendingRequest,
+  StoredProfile,
+} from "@app-zum-doc/message-layer-security-core"
 
 type MetadataInput = {
   groupId: string
@@ -38,6 +44,15 @@ export type StoredChatMessage = {
 }
 
 export type MessageTables = {
+  setUserId(userId: string): Promise<void>
+  getUserId(): Promise<string | null>
+  listProfiles(): Promise<StoredProfile[]>
+  putProfile(profile: StoredProfile): Promise<void>
+  getCursor(): Promise<string | null>
+  setCursor(cursor: string): Promise<void>
+  getPendingRequest(): Promise<StoredPendingRequest | null>
+  putPendingRequest(request: StoredPendingRequest): Promise<void>
+  deletePendingRequest(): Promise<void>
   saveText(metadata: MetadataInput, text: string): Promise<void>
   saveRequest(
     metadata: MetadataInput,
@@ -108,6 +123,10 @@ export function createMemoryMessageTables(): MessageTables {
   const members = new Map<string, MemberRow>()
   const memberAcks = new Map<string, MemberAckRow>()
   const groupAcks = new Map<string, GroupAckRow>()
+  let storedUserId: string | null = null
+  const profiles = new Map<string, StoredProfile>()
+  let storedCursor: string | null = null
+  let storedPendingRequest: StoredPendingRequest | null = null
 
   const key = (groupId: string, sequenceNumber: number): string => `${groupId}:${sequenceNumber}`
 
@@ -173,6 +192,33 @@ export function createMemoryMessageTables(): MessageTables {
   }
 
   return {
+    async setUserId(userId) {
+      storedUserId = userId
+    },
+    async getUserId() {
+      return storedUserId === null || storedUserId.length === 0 ? null : storedUserId
+    },
+    async listProfiles() {
+      return [...profiles.values()]
+    },
+    async putProfile(profile) {
+      profiles.set(profile.group, profile)
+    },
+    async getCursor() {
+      return storedCursor === null || storedCursor.length === 0 ? null : storedCursor
+    },
+    async setCursor(cursor) {
+      storedCursor = cursor
+    },
+    async getPendingRequest() {
+      return storedPendingRequest
+    },
+    async putPendingRequest(request) {
+      storedPendingRequest = request
+    },
+    async deletePendingRequest() {
+      storedPendingRequest = null
+    },
     async saveText(row, text) {
       const stored = withSendAt(row)
       metadata.set(key(stored.groupId, stored.sequenceNumber), stored)

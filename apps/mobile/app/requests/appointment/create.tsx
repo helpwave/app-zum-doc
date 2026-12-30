@@ -1,5 +1,5 @@
 import { AppBar } from "@/components/app-bar"
-import { ConfirmationModal } from "@/components/confirmation-modal"
+import { CommunicationPermissionModal } from "@/components/communication-permission-modal"
 import { DateInput } from "@/components/date-input"
 import { LabeledField } from "@/components/labeled-field"
 import { QueryState } from "@/components/query-state"
@@ -337,16 +337,19 @@ export default function RequestAppointmentScreen() {
           </Button>
         </ScrollView>
       </QueryState>
-      <ConfirmationModal
+      <CommunicationPermissionModal
         isOpen={permissionOpen}
         onIsOpenChange={setPermissionOpen}
-        title={permissionPending ? t("communicationRequestPendingTitle") : t("communicationPermissionTitle")}
-        message={permissionPending ? t("communicationRequestPendingMessage") : t("appointmentChatRequired")}
-        confirmLabel={permissionPending ? undefined : t("askCommunicationPermission")}
-        cancelLabel={permissionPending ? undefined : t("cancel")}
+        pending={permissionPending}
+        message={t("appointmentChatRequired")}
+        profile={profilesQuery.data?.[0]}
+        locale={locale}
         onConfirm={() => {
-          if (!permissionPending && form.doctorId != null) {
-            void requestCommunicationPermission(form.doctorId, officeQuery.data?.name ?? "")
+          if (form.doctorId != null) {
+            void requestCommunicationPermission(form.doctorId, officeQuery.data?.name ?? "").catch((error: unknown) => {
+              const text = error instanceof Error ? error.message : ""
+              setSendError(text === "profile name is required" ? t("profileNameRequired") : t("errorTitle"))
+            })
           }
         }}
       />

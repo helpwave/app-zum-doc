@@ -9,11 +9,11 @@ import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { searchDirectoryOffices } from "@/lib/directory"
 import { specializations, toAppLocale } from "@app-zum-doc/core/api"
 import { useQuery } from "@tanstack/react-query"
-import { SearchBar, ThemedText } from "@helpwave/hightide-native/components"
+import { IconButton, SearchBar, ThemedText } from "@helpwave/hightide-native/components"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useDebouncer } from "@helpwave/hightide-utils/hooks"
-import { useRouter } from "expo-router"
-import { BriefcaseMedical, MapPin } from "lucide-react-native"
+import { useRouter, type Href } from "expo-router"
+import { BriefcaseMedical, MapPin, QrCode } from "lucide-react-native"
 import { useMemo, useState } from "react"
 import { View } from "react-native"
 
@@ -67,7 +67,21 @@ export default function DoctorSearchScreen() {
         backgroundColor: theme.colors.background.color,
       }}
     >
-      <AppBar title={t("searchDoctor")} />
+      <AppBar
+        title={t("searchDoctor")}
+        trailing={
+          <IconButton
+            icon={QrCode}
+            size="sm"
+            variant="foreground"
+            color={theme.colors.surfaceInverse}
+            accessibilityLabel={t("scanIdentificationCode")}
+            onPress={() => {
+              router.push("/scan-identification" as Href)
+            }}
+          />
+        }
+      />
 
       <View
         style={{

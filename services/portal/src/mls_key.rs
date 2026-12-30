@@ -3,7 +3,6 @@ use std::path::Path;
 
 use openmls::prelude::Ciphersuite;
 use openmls_basic_credential::SignatureKeyPair;
-use sha2::{Digest, Sha256};
 
 use crate::inbox_key::ConfigError;
 
@@ -12,7 +11,6 @@ const FILE_NAME: &str = "mls-signer.json";
 
 pub struct MlsIdentity {
     pub signer: SignatureKeyPair,
-    pub portal_id: [u8; 16],
 }
 
 pub fn load_or_create_mls_identity(directory: &Path) -> Result<MlsIdentity, ConfigError> {
@@ -29,15 +27,7 @@ pub fn load_or_create_mls_identity(directory: &Path) -> Result<MlsIdentity, Conf
         set_private(&path)?;
         signer
     };
-    let portal_id = portal_id_from_public(signer.public());
-    Ok(MlsIdentity { signer, portal_id })
-}
-
-pub fn portal_id_from_public(public_key: &[u8]) -> [u8; 16] {
-    let digest = Sha256::digest(public_key);
-    let mut id = [0u8; 16];
-    id.copy_from_slice(&digest[..16]);
-    id
+    Ok(MlsIdentity { signer })
 }
 
 fn set_private(path: &Path) -> Result<(), ConfigError> {

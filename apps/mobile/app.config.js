@@ -1,4 +1,7 @@
+const fs = require("fs")
+const path = require("path")
 const appJson = require("./app.json")
+const rootCertificate = fs.readFileSync(path.join(__dirname, "root.crt"), "utf8")
 
 function storeVersion(raw) {
   let value = String(raw ?? "").trim()
@@ -80,6 +83,7 @@ module.exports = {
     extra: {
       ...(appJson.expo.extra ?? {}),
       medicalProductSearchUrl,
+      rootCertificate,
     },
     android: {
       ...appJson.expo.android,

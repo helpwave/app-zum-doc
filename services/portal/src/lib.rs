@@ -1,6 +1,7 @@
 pub mod api;
 pub mod appointments;
 pub mod app_env;
+pub mod identification;
 mod channel;
 pub mod board;
 mod inbox_client;
@@ -10,7 +11,8 @@ mod inbox_key;
 mod mls_key;
 mod messages;
 mod records;
-mod relay_http;
+pub mod relay_http;
+mod relay_identity;
 mod schema;
 mod session;
 
@@ -19,5 +21,6 @@ pub use inbox_client::InboxClient;
 pub use messages::MessageStore;
 pub use records::PortalRecords;
 pub use inbox_key::{inbox_key_store_path, install_inbox_key, load_inbox_keys, required_practice_id, rotate_inbox_key, InboxKeys};
-pub use mls_key::{load_or_create_mls_identity, portal_id_from_public};
+pub use mls_key::load_or_create_mls_identity;
+pub use relay_identity::{load_or_issue_mls_credential, load_or_register_relay_identity, RelayIdentity};
 pub use session::*;

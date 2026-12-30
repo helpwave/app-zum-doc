@@ -1,5 +1,9 @@
 import { eq, sql } from "drizzle-orm"
-import { createRecordDataStore, type RecordRows } from "@app-zum-doc/message-layer-security-react-native"
+import {
+  createRecordDataStore,
+  type HighConfidentialityStore,
+  type RecordRows,
+} from "@app-zum-doc/message-layer-security-react-native"
 import { getDatabase } from "@/lib/database/client"
 import { storedRecords } from "@/lib/database/schema"
 
@@ -41,6 +45,6 @@ function recordRows(): RecordRows {
   }
 }
 
-export function createDataStore() {
+export function createDataStore(): HighConfidentialityStore {
   return createRecordDataStore(recordRows())
 }

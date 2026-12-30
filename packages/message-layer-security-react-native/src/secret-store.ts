@@ -1,4 +1,4 @@
-import type { DataStore, HighConfidentialityStore, OfficeStores } from "@app-zum-doc/message-layer-security-core"
+import type { HighConfidentialityStore } from "@app-zum-doc/message-layer-security-core"
 import { Platform } from "react-native"
 import { decodeBase64, encodeBase64 } from "./bytes"
 
@@ -166,12 +166,8 @@ function createSecureStore(): HighConfidentialityStore {
   }
 }
 
-export function createPlatformStores(data: DataStore): OfficeStores {
-  const secrets = Platform.OS === "ios" || Platform.OS === "android"
+export function createPlatformSecretStore(): HighConfidentialityStore {
+  return Platform.OS === "ios" || Platform.OS === "android"
     ? createSecureStore()
     : createWebSecretStore()
-  return {
-    data,
-    secrets,
-  }
 }

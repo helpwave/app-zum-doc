@@ -1,5 +1,29 @@
 diesel::table! {
-    relay_groups (group_id) {
+    users (id) {
+        id -> Bytea,
+        public_key -> Bytea,
+        role -> Text,
+    }
+}
+
+diesel::table! {
+    grants (id) {
+        id -> Bytea,
+        expires_at -> Timestamptz,
+        used_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    devices (id) {
+        id -> Bytea,
+        user_id -> Bytea,
+        public_key -> Bytea,
+    }
+}
+
+diesel::table! {
+    groups (group_id) {
         group_id -> Bytea,
         epoch -> Int8,
         owner -> Bytea,
@@ -7,14 +31,14 @@ diesel::table! {
 }
 
 diesel::table! {
-    relay_members (group_id, member) {
+    members (group_id, member) {
         group_id -> Bytea,
         member -> Bytea,
     }
 }
 
 diesel::table! {
-    relay_welcomes (device, group_id) {
+    welcomes (device, group_id) {
         device -> Bytea,
         group_id -> Bytea,
         epoch -> Int8,
@@ -23,7 +47,7 @@ diesel::table! {
 }
 
 diesel::table! {
-    relay_messages (id) {
+    messages (id) {
         id -> Int8,
         group_id -> Bytea,
         epoch -> Int8,
@@ -33,3 +57,6 @@ diesel::table! {
         sequence_number -> Int8,
     }
 }
+
+diesel::joinable!(devices -> users (user_id));
+diesel::allow_tables_to_appear_in_same_query!(users, devices, grants, groups, members, welcomes, messages);

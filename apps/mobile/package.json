@@ -28,6 +28,7 @@
     "@app-zum-doc/directory-api": "workspace:*",
     "@app-zum-doc/inbox-react-native": "workspace:*",
     "@app-zum-doc/medication-search-api": "workspace:*",
+    "@app-zum-doc/message-layer-security-core": "workspace:*",
     "@app-zum-doc/message-layer-security-react-native": "workspace:*",
     "@expo/vector-icons": "^15.0.2",
     "@helpwave/hightide-design": "0.7.6",

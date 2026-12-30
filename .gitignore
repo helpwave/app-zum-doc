@@ -10,3 +10,6 @@ node_modules/
 *.p12
 tsconfig.tsbuildinfo
 /fdroid-out/
+examples/certificates/*/keys/
+examples/certificates/*/inbox.key
+examples/certificates/*/mls-signer.json

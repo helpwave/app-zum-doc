@@ -6,13 +6,17 @@ edition = "2021"
 [features]
 default = ["net"]
 net = ["dep:tokio"]
-server = ["net", "dep:base64", "dep:chrono", "dep:diesel", "dep:diesel_migrations"]
+server = ["net", "dep:base64", "dep:chrono", "dep:diesel", "dep:diesel_migrations", "dep:rcgen", "dep:time"]
 
 [dependencies]
 base64 = { version = "0.22", optional = true }
 chrono = { version = "0.4", optional = true }
 diesel = { version = "2.2", optional = true, features = ["postgres", "r2d2", "chrono"] }
 diesel_migrations = { version = "2.2", optional = true }
+ed25519-dalek = { version = "2", features = ["pkcs8"] }
+rcgen = { version = "0.13", optional = true, features = ["pem", "x509-parser"] }
+time = { version = "0.3", optional = true }
+x509-parser = "0.16"
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"

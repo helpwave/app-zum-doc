@@ -446,5 +446,23 @@
         "type": "string"
       }
     }
-  }
+  },
+  "identificationCode": "Identifikationscode",
+  "createIdentificationCode": "Identifikationscode erstellen",
+  "identificationDuration15min": "15 Minuten",
+  "identificationDuration6h": "6 Stunden",
+  "identificationDuration1day": "1 Tag",
+  "identificationCodeExpires": "Gültig bis {time}",
+  "@identificationCodeExpires": {
+    "placeholders": {
+      "time": {
+        "type": "string"
+      }
+    }
+  },
+  "identificationQr": "Identifikations-QR-Code",
+  "unknownPatient": "Unbekannter Patient",
+  "suggestedPatients": "Vorgeschlagene Patienten",
+  "noSuggestedPatients": "Keine passenden Patienten.",
+  "addPatientFromRequest": "Patient aus den Angaben anlegen"
 }

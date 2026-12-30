@@ -45,6 +45,22 @@ impl InboxKeys {
         self.current_public
     }
 
+    #[cfg(test)]
+    pub fn for_tests() -> Self {
+        let secret = crate::inbox_crypto::InboxSecret::generate();
+        let public_key = secret.public_key();
+        let mut secrets = HashMap::new();
+        let mut publics = HashMap::new();
+        secrets.insert("test".to_string(), secret.secret_key());
+        publics.insert("test".to_string(), public_key);
+        Self {
+            current_id: "test".to_string(),
+            current_public: public_key,
+            secrets,
+            publics,
+        }
+    }
+
     pub fn open(&self, message: &InboxEncryptedMessage) -> Result<PairRequest, String> {
         let key_id = message.encryption.key_id.as_str();
         let secret = self.secrets.get(key_id).ok_or_else(|| "inbox key was not found".to_string())?;

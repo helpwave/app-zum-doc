@@ -41,6 +41,14 @@ pub enum Frame {
         group: Vec<u8>,
         epoch: u64,
         #[serde(with = "serde_bytes")]
+        user_id: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        device_id: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        user_signature: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        device_signature: Vec<u8>,
+        #[serde(with = "serde_bytes")]
         msg: Vec<u8>,
     },
     Item {
@@ -115,6 +123,27 @@ struct NoteEnvelope {
 struct NoteBody {
     t: String,
     text: String,
+}
+
+pub const SIGNED_MESSAGE_PREFIX: &[u8] = b"relay-message-v1";
+
+pub fn signed_message_bytes(
+    group: &[u8],
+    epoch: u64,
+    user_id: &[u8],
+    device_id: &[u8],
+    message_cipher: &[u8],
+) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(
+        SIGNED_MESSAGE_PREFIX.len() + group.len() + 8 + user_id.len() + device_id.len() + message_cipher.len(),
+    );
+    bytes.extend_from_slice(SIGNED_MESSAGE_PREFIX);
+    bytes.extend_from_slice(group);
+    bytes.extend_from_slice(&epoch.to_be_bytes());
+    bytes.extend_from_slice(user_id);
+    bytes.extend_from_slice(device_id);
+    bytes.extend_from_slice(message_cipher);
+    bytes
 }
 
 pub fn encode_note(text: &str) -> Result<Vec<u8>, String> {
@@ -494,6 +523,10 @@ mod tests {
         let frame = Frame::Message {
             group: vec![1u8; 16],
             epoch: 1,
+            user_id: vec![2u8; 16],
+            device_id: vec![3u8; 16],
+            user_signature: vec![4u8; 64],
+            device_signature: vec![5u8; 64],
             msg: vec![9, 8, 7],
         };
         let bytes = frame_to_vec(&frame).unwrap();

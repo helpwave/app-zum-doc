@@ -2,10 +2,12 @@ import type { NextPage } from 'next'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input } from '@helpwave/hightide'
 import { QrCode } from 'lucide-react'
+import QRCode from 'qrcode'
 import {
   WeekdayUtils,
   defaultDoctorsOfficeOnlineServices,
   defaultDoctorsOfficeTemporaryNotifications,
+  encodeIdentificationQr,
   type Address,
   type DoctorService,
   type DoctorsOfficeOnlineServices,
@@ -16,6 +18,7 @@ import {
 } from '@app-zum-doc/core/api'
 import {
   useDoctorsOffice,
+  usePracticeMyData,
   useSpecializations,
   useUpdateDoctorsOffice
 } from '@/hooks'
@@ -53,6 +56,7 @@ const MyDoctorsOfficePage: NextPage = () => {
       id: practiceOfficeId,
     },
   })
+  const myDataQuery = usePracticeMyData()
   const specializationsQuery = useSpecializations({
     parameters: {
       search: '',
@@ -122,6 +126,26 @@ const MyDoctorsOfficePage: NextPage = () => {
 
   const markDirty = () => {
     setSavedSection(null)
+  }
+
+  const downloadPatientQr = () => {
+    const doctorId = myDataQuery.data?.doctorId?.trim() ?? ''
+    if (doctorId.length === 0) {
+      return
+    }
+    const payload = encodeIdentificationQr({
+      type: 'simple',
+      doctorId,
+    })
+    void QRCode.toDataURL(payload, {
+      margin: 1,
+      width: 512,
+    }).then((value) => {
+      const link = document.createElement('a')
+      link.href = value
+      link.download = 'patient-qr.png'
+      link.click()
+    })
   }
 
   const saveSection = (
@@ -310,6 +334,8 @@ const MyDoctorsOfficePage: NextPage = () => {
                 color="primary"
                 coloringStyle="text"
                 className="self-start !min-w-0"
+                disabled={(myDataQuery.data?.doctorId?.trim() ?? '').length === 0}
+                onClick={downloadPatientQr}
               >
                 <QrCode className="size-4" />
                 {t('downloadPatientQrCode')}

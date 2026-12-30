@@ -18,13 +18,7 @@ export type StorageProvider = {
   list(prefix: string): Promise<string[]>;
 };
 
-export type DataStore = StorageProvider;
 export type HighConfidentialityStore = StorageProvider;
-
-export type OfficeStores = {
-  data: DataStore;
-  secrets: HighConfidentialityStore;
-};
 
 export function createMemoryStore(): StorageProvider {
   const records = new Map<string, Uint8Array>();
@@ -163,7 +157,29 @@ export type StoredConversation = {
   unreadCount: number;
 };
 
+export type StoredProfile = {
+  group: string;
+  practice: string;
+  name: string;
+  address: string;
+  epoch: number;
+};
+
+export type StoredPendingRequest = {
+  practice: OfficePractice;
+  text: string;
+};
+
 export type MessageStorageProvider = {
+  setUserId(userId: string): Promise<void>;
+  getUserId(): Promise<string | null>;
+  listProfiles(): Promise<StoredProfile[]>;
+  putProfile(profile: StoredProfile): Promise<void>;
+  getCursor(): Promise<string | null>;
+  setCursor(cursor: string): Promise<void>;
+  getPendingRequest(): Promise<StoredPendingRequest | null>;
+  putPendingRequest(request: StoredPendingRequest): Promise<void>;
+  deletePendingRequest(): Promise<void>;
   getLastMessages(groupId: string): Promise<ChatMessage[]>;
   getConversationSummaries(): Promise<StoredConversation[]>;
   getOutgoing(groupId?: string): Promise<OutgoingApplication[]>;
@@ -174,7 +190,7 @@ export type MessageStorageProvider = {
   completeOutgoing(pending: OutgoingApplication, sequenced: IncomingApplication): Promise<void>;
   getLastProcessed(groupId: string): Promise<number>;
   getMissing(groupId: string): Promise<MissingMessages>;
-  unackedRange(groupId: string, localUserId: string): Promise<UnackedRange | null>;
+  unackedRange(groupId: string): Promise<UnackedRange | null>;
   rememberMembers(groupId: string, epoch: number, members: string[]): Promise<void>;
   markRead(groupId: string): Promise<ReadRange | null>;
 };
@@ -211,14 +227,36 @@ export type PostedRelayMessage = {
   serverReceivedAt: number;
 };
 
+export type RelayIdentity = {
+  userId: Uint8Array;
+  deviceId: Uint8Array;
+};
+
 export type RelayProvider = {
+  setIdentity(identity: RelayIdentity): void;
+  deviceKnown(deviceId: Uint8Array): Promise<boolean>;
+  registerUser(
+    userPublicKey: Uint8Array,
+    devicePublicKey: Uint8Array,
+  ): Promise<{ userId: Uint8Array, deviceId: Uint8Array } | "conflict">;
+  issueCredential(
+    userId: Uint8Array,
+    mlsPublicKey: Uint8Array,
+    userSignature: Uint8Array,
+  ): Promise<{ leaf: Uint8Array, ca: Uint8Array }>;
   start(
     deviceId: Uint8Array,
     onItem: (item: RelayItemMeta) => void,
     onWelcome: (welcome: Welcome) => void,
   ): Promise<void>;
   stop(): Promise<void>;
-  send(group: Uint8Array, epoch: number, message: Uint8Array): Promise<PostedRelayMessage>;
+  send(
+    group: Uint8Array,
+    epoch: number,
+    message: Uint8Array,
+    userSignature: Uint8Array,
+    deviceSignature: Uint8Array,
+  ): Promise<PostedRelayMessage>;
   pull(after: string): Promise<PulledRelayMessage[]>;
   pullWelcomes(): Promise<Welcome[]>;
   removeWelcome(group: Uint8Array): Promise<void>;
@@ -255,6 +293,13 @@ export class OfficeError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "OfficeError";
+  }
+}
+
+export class MessageStorageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MessageStorageError";
   }
 }
 

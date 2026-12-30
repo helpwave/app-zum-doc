@@ -2,6 +2,7 @@ import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import type { ColorPairToken } from "@helpwave/hightide-design/theme-tokens"
 import { Button, Modal, ThemedText } from "@helpwave/hightide-native/components"
+import type { ReactNode } from "react"
 import { View } from "react-native"
 
 type ConfirmationModalProps = {
@@ -13,6 +14,7 @@ type ConfirmationModalProps = {
   cancelLabel?: string
   confirmColor?: ColorPairToken
   onConfirm?: () => void
+  children?: ReactNode
 }
 
 export function ConfirmationModal({
@@ -24,6 +26,7 @@ export function ConfirmationModal({
   cancelLabel,
   confirmColor,
   onConfirm,
+  children,
 }: ConfirmationModalProps) {
   const t = useAppTranslation()
   const { theme } = useAzdTheme()
@@ -56,6 +59,7 @@ export function ConfirmationModal({
             {message}
           </ThemedText>
         </View>
+        {children}
         <View
           style={{
             flexDirection: "row",

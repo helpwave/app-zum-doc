@@ -7,6 +7,7 @@ export type PracticeOnboardingStatus = {
 export type PracticeMyData = {
   name: string,
   address: Address,
+  doctorId: string | null,
 }
 
 export type CompletePracticeOnboardingInput = {

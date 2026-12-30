@@ -6,7 +6,7 @@ use diesel::prelude::*;
 use diesel::r2d2::{ConnectionManager, Pool, PooledConnection};
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 use crate::schema::{
-    conversation_messages, conversations, insurers, key_store_index, offices, patients, portal_settings, practice_requests,
+    conversation_messages, conversations, identification_codes, insurers, key_store_index, offices, patients, portal_settings, practice_requests,
     roster_entries, specializations,
 };
 use serde_json::{json, Map, Value};
@@ -95,6 +95,47 @@ struct InsurerRow {
     body: Value,
 }
 
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = identification_codes, check_for_backend(diesel::pg::Pg))]
+struct IdentificationCodeRow {
+    code: String,
+    patient_id: String,
+    expires_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+    used_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = identification_codes)]
+struct NewIdentificationCode {
+    code: String,
+    patient_id: String,
+    expires_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+    used_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StoredIdentificationCode {
+    pub code: String,
+    pub patient_id: String,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub used_at: Option<DateTime<Utc>>,
+}
+
+impl From<IdentificationCodeRow> for StoredIdentificationCode {
+    fn from(row: IdentificationCodeRow) -> Self {
+        Self {
+            code: row.code,
+            patient_id: row.patient_id,
+            expires_at: row.expires_at,
+            created_at: row.created_at,
+            used_at: row.used_at,
+        }
+    }
+}
+
 struct Snapshot {
     settings: SettingsRow,
     patients: Vec<PatientRow>,
@@ -142,6 +183,57 @@ impl PortalRecords {
     pub fn save(&self, document: &Value) -> Result<(), String> {
         let mut connection = self.pool.get().map_err(db_err)?;
         save_document(&mut connection, document)
+    }
+
+    pub fn insert_identification_code(
+        &self,
+        code: &str,
+        patient_id: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<(), String> {
+        let mut connection = self.pool.get().map_err(db_err)?;
+        diesel::insert_into(identification_codes::table)
+            .values(NewIdentificationCode {
+                code: code.to_string(),
+                patient_id: patient_id.to_string(),
+                expires_at,
+                created_at: Utc::now(),
+                used_at: None,
+            })
+            .execute(&mut connection)
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn identification_code_exists(&self, code: &str) -> Result<bool, String> {
+        let mut connection = self.pool.get().map_err(db_err)?;
+        let found = identification_codes::table
+            .find(code)
+            .select(identification_codes::code)
+            .first::<String>(&mut connection)
+            .optional()
+            .map_err(db_err)?;
+        Ok(found.is_some())
+    }
+
+    pub fn identification_code(&self, code: &str) -> Result<Option<StoredIdentificationCode>, String> {
+        let mut connection = self.pool.get().map_err(db_err)?;
+        identification_codes::table
+            .find(code)
+            .select(IdentificationCodeRow::as_select())
+            .first::<IdentificationCodeRow>(&mut connection)
+            .optional()
+            .map_err(db_err)
+            .map(|row| row.map(StoredIdentificationCode::from))
+    }
+
+    pub fn mark_identification_code_used(&self, code: &str) -> Result<(), String> {
+        let mut connection = self.pool.get().map_err(db_err)?;
+        diesel::update(identification_codes::table.find(code))
+            .set(identification_codes::used_at.eq(Utc::now()))
+            .execute(&mut connection)
+            .map_err(db_err)?;
+        Ok(())
     }
 
     pub fn inbox_keys(&self) -> Result<Vec<StoredInboxKey>, String> {

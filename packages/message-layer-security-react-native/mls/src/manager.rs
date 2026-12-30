@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::Engine;
+use ed25519_dalek::{Signer, SigningKey};
 
 const DEVICE_SECRET_KEY: &str = "device";
-const CURSOR_KEY: &str = "relay-cursor";
-const PENDING_KEY: &str = "pending-request";
-const PROFILE_PREFIX: &str = "profile/";
+const IDENTITY_KEY: &str = "relay-identity";
+const SIGNER_KEY: &str = "mls-signer";
 const SECRET_PREFIX: &str = "group/";
 const ACK_COUNT: u32 = 100;
 const ACK_WAIT_MS: u64 = 60_000;
@@ -28,10 +28,24 @@ struct Profile {
 #[derive(Clone, Serialize, Deserialize)]
 struct DeviceSecret {
     device: Vec<u8>,
-    member: Vec<u8>,
+    #[serde(rename = "userId")]
+    user_id: Vec<u8>,
+    credential: Vec<u8>,
     #[serde(rename = "keyPackage")]
     key_package: Vec<u8>,
     mls: Vec<u8>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct StoredIdentity {
+    #[serde(rename = "userId")]
+    user_id: Option<Vec<u8>>,
+    #[serde(rename = "deviceId")]
+    device_id: Option<Vec<u8>>,
+    #[serde(rename = "userSecret")]
+    user_secret: Vec<u8>,
+    #[serde(rename = "deviceSecret")]
+    device_secret: Vec<u8>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -212,16 +226,22 @@ enum Work {
 }
 
 struct Restore {
-    keys: Vec<String>,
-    index: usize,
     secrets: Vec<String>,
     secret_index: usize,
+    identity: Option<StoredIdentity>,
+    register_attempt: u8,
+    signer: Vec<u8>,
+    mls_public: Vec<u8>,
+    credential: Vec<u8>,
 }
 
 struct Runtime {
     engine: Option<Engine>,
     device: Vec<u8>,
-    member: Vec<u8>,
+    user_id: Vec<u8>,
+    user_secret: Vec<u8>,
+    device_secret: Vec<u8>,
+    credential: Vec<u8>,
     key_package: Vec<u8>,
     profiles: HashMap<String, Profile>,
     groups: HashMap<String, MessageGroup>,
@@ -243,11 +263,14 @@ struct Runtime {
 }
 
 impl Runtime {
-    fn new(device: Vec<u8>, member: Vec<u8>) -> Self {
+    fn new() -> Self {
         Self {
             engine: None,
-            device,
-            member,
+            device: Vec::new(),
+            user_id: Vec::new(),
+            user_secret: Vec::new(),
+            device_secret: Vec::new(),
+            credential: Vec::new(),
             key_package: Vec::new(),
             profiles: HashMap::new(),
             groups: HashMap::new(),
@@ -278,8 +301,6 @@ struct ManagerRequest {
     #[serde(default)]
     device: Option<Vec<u8>>,
     #[serde(default)]
-    member: Option<Vec<u8>>,
-    #[serde(default)]
     group: Option<String>,
     #[serde(default)]
     text: Option<String>,
@@ -301,12 +322,7 @@ pub fn call(bytes: &[u8]) -> Vec<u8> {
     let mut managers = MANAGERS.lock().unwrap_or_else(|err| err.into_inner());
     match request.action.as_str() {
         "create" => {
-            let device = request.device.unwrap_or_default();
-            let member = request.member.unwrap_or_default();
-            if device.len() != 16 || member.len() != 16 {
-                return encode_step(step_error("device and member ids must be 16 bytes"));
-            }
-            let runtime = Runtime::new(device, member);
+            let runtime = Runtime::new();
             let id = managers.len() as u32;
             managers.push(Some(runtime));
             encode_step(json!({ "kind": "done", "id": id, "result": { "id": id } }))
@@ -353,10 +369,13 @@ fn begin(runtime: &mut Runtime, request: &ManagerRequest) {
     runtime.scratch = Value::Null;
     runtime.work = match request.action_event() {
         Event::Restore => Work::Restore(Restore {
-            keys: Vec::new(),
-            index: 0,
             secrets: Vec::new(),
             secret_index: 0,
+            identity: None,
+            register_attempt: 0,
+            signer: Vec::new(),
+            mls_public: Vec::new(),
+            credential: Vec::new(),
         }),
         Event::Start => Work::Start,
         Event::Item(item) => {
@@ -513,40 +532,246 @@ fn restore_step(runtime: &mut Runtime) -> Result<Step, String> {
     match runtime.stage {
         0 => {
             runtime.stage = 1;
-            Ok(host("data.list", json!({ "prefix": PROFILE_PREFIX })))
-        }
-        11 => {
-            runtime.stage = 12;
-            let key = runtime.scratch["profileKey"].as_str().unwrap_or("").to_string();
-            Ok(host("data.get", json!({ "key": key })))
+            Ok(host("secrets.get", json!({ "key": IDENTITY_KEY })))
         }
         1 => {
-            runtime.stage = 2;
-            Ok(host("secrets.get", json!({ "key": DEVICE_SECRET_KEY })))
+            let complete = identity_complete(runtime);
+            if complete {
+                runtime.stage = 2;
+                Ok(host("relay.deviceKnown", json!({ "deviceId": runtime.device })))
+            } else {
+                runtime.stage = 3;
+                Ok(Step::Continue)
+            }
         }
         2 => {
-            runtime.stage = 3;
-            Ok(host("data.get", json!({ "key": CURSOR_KEY })))
+            runtime.stage = 16;
+            Ok(host("storage.listProfiles", json!({})))
         }
-        3 => {
-            runtime.stage = 4;
-            Ok(host("data.get", json!({ "key": PENDING_KEY })))
+        3 => begin_registration(runtime),
+        13 => {
+            runtime.stage = 14;
+            Ok(host("secrets.put", json!({
+                "key": IDENTITY_KEY,
+                "value": identity_bytes(runtime)?,
+            })))
         }
-        4 => {
+        14 => {
+            runtime.stage = 16;
+            Ok(host("storage.listProfiles", json!({})))
+        }
+        16 => {
             runtime.stage = 5;
-            Ok(host("secrets.list", json!({ "prefix": SECRET_PREFIX })))
+            Ok(host("secrets.get", json!({ "key": DEVICE_SECRET_KEY })))
         }
         5 => {
+            runtime.stage = 6;
+            Ok(host("storage.getCursor", json!({})))
+        }
+        6 => {
+            runtime.stage = 7;
+            Ok(host("storage.getPendingRequest", json!({})))
+        }
+        7 => {
+            runtime.stage = 8;
+            Ok(host("secrets.list", json!({ "prefix": SECRET_PREFIX })))
+        }
+        8 => {
+            if runtime.engine.is_some() {
+                runtime.stage = 23;
+                return Ok(Step::Continue);
+            }
+            runtime.stage = 9;
+            Ok(host("secrets.get", json!({ "key": SIGNER_KEY })))
+        }
+        9 => {
+            if runtime.scratch["signer"].as_array().is_some() {
+                runtime.stage = 20;
+                return Ok(Step::Continue);
+            }
+            let (signer, public_key) = Engine::new_signer()?;
+            runtime.scratch["signer"] = json!(signer);
+            runtime.scratch["mlsPublic"] = json!(public_key);
+            runtime.stage = 10;
+            Ok(host("secrets.put", json!({ "key": SIGNER_KEY, "value": signer })))
+        }
+        10 => {
+            runtime.stage = 20;
+            Ok(Step::Continue)
+        }
+        20 => {
+            if !runtime.credential.is_empty() {
+                runtime.stage = 21;
+                return Ok(Step::Continue);
+            }
+            let mls_public = bytes_field(&runtime.scratch, "mlsPublic");
+            let signature = sign_credential(runtime, &mls_public)?;
+            runtime.stage = 21;
+            Ok(host(
+                "relay.issueCredential",
+                json!({
+                    "userId": runtime.user_id,
+                    "mlsPublicKey": mls_public,
+                    "userSignature": signature,
+                }),
+            ))
+        }
+        21 => {
             if runtime.engine.is_none() {
-                let engine = Engine::create(runtime.device.clone(), runtime.member.clone())?;
+                let signer = bytes_field(&runtime.scratch, "signer");
+                let engine = Engine::create_from_stored_signer(
+                    runtime.device.clone(),
+                    runtime.user_id.clone(),
+                    &signer,
+                    runtime.credential.clone(),
+                )?;
                 runtime.key_package = engine.key_package_bytes().to_vec();
                 runtime.engine = Some(engine);
             }
-            runtime.work = Work::Idle;
-            runtime.result = json!({ "device": hex(&runtime.device) });
-            Ok(Step::Done)
+            runtime.stage = 22;
+            save_device(runtime)
         }
+        22 => {
+            runtime.stage = 23;
+            Ok(Step::Continue)
+        }
+        23 => {
+            runtime.stage = 24;
+            Ok(host("storage.setUserId", json!({ "userId": hex(&runtime.user_id) })))
+        }
+        24 => finish_restore(runtime),
         _ => Ok(Step::Done),
+    }
+}
+
+fn finish_restore(runtime: &mut Runtime) -> Result<Step, String> {
+    runtime.work = Work::Idle;
+    runtime.result = json!({
+        "device": hex(&runtime.device),
+        "userId": hex(&runtime.user_id),
+        "identity": {
+            "userId": runtime.user_id,
+            "deviceId": runtime.device,
+        },
+    });
+    Ok(Step::Done)
+}
+
+fn identity_complete(runtime: &Runtime) -> bool {
+    runtime.user_id.len() == 16
+        && runtime.device.len() == 16
+        && runtime.user_secret.len() == 32
+        && runtime.device_secret.len() == 32
+}
+
+fn begin_registration(runtime: &mut Runtime) -> Result<Step, String> {
+    let Work::Restore(restore) = &mut runtime.work else {
+        return Err("restore is missing".to_string());
+    };
+    if restore.register_attempt >= 8 {
+        return Err("relay identity registration failed".to_string());
+    }
+    restore.register_attempt += 1;
+    runtime.user_secret = random_bytes(32)?;
+    runtime.device_secret = random_bytes(32)?;
+    runtime.user_id.clear();
+    runtime.device.clear();
+    let user_public = public_key(&runtime.user_secret)?;
+    let device_public = public_key(&runtime.device_secret)?;
+    runtime.stage = 15;
+    Ok(host(
+        "relay.registerUser",
+        json!({
+            "userPublicKey": user_public,
+            "devicePublicKey": device_public,
+        }),
+    ))
+}
+
+fn identity_bytes(runtime: &Runtime) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(&StoredIdentity {
+        user_id: Some(runtime.user_id.clone()),
+        device_id: Some(runtime.device.clone()),
+        user_secret: runtime.user_secret.clone(),
+        device_secret: runtime.device_secret.clone(),
+    })
+    .map_err(|err| err.to_string())
+}
+
+fn sign_credential(runtime: &Runtime, mls_public_key: &[u8]) -> Result<Vec<u8>, String> {
+    let bytes = ee2e_message_relay::credential_request_bytes(&runtime.user_id, mls_public_key);
+    sign_secret(&runtime.user_secret, &bytes)
+}
+
+fn sign_secret(secret: &[u8], bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let secret: [u8; 32] = secret
+        .try_into()
+        .map_err(|_| "relay identity secret is invalid".to_string())?;
+    Ok(SigningKey::from_bytes(&secret).sign(bytes).to_bytes().to_vec())
+}
+
+fn sign_message(runtime: &Runtime, group: &[u8], epoch: u64, message: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let bytes = ee2e_message_relay::signed_message_bytes(group, epoch, &runtime.user_id, &runtime.device, message);
+    Ok((
+        sign_secret(&runtime.user_secret, &bytes)?,
+        sign_secret(&runtime.device_secret, &bytes)?,
+    ))
+}
+
+fn relay_send(runtime: &Runtime, group: Value, epoch: Value, message: Value) -> Result<Step, String> {
+    let group_bytes = value_bytes(&group)?;
+    let epoch_number = epoch.as_u64().ok_or_else(|| "epoch is missing".to_string())?;
+    let message_bytes = value_bytes(&message)?;
+    let (user_signature, device_signature) = sign_message(runtime, &group_bytes, epoch_number, &message_bytes)?;
+    Ok(host(
+        "relay.send",
+        json!({
+            "group": group,
+            "epoch": epoch,
+            "message": message,
+            "userId": runtime.user_id,
+            "deviceId": runtime.device,
+            "userSignature": user_signature,
+            "deviceSignature": device_signature,
+        }),
+    ))
+}
+
+fn value_bytes(value: &Value) -> Result<Vec<u8>, String> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_u64().map(|byte| byte as u8))
+                .collect()
+        })
+        .ok_or_else(|| "relay message is missing".to_string())
+}
+
+fn public_key(secret: &[u8]) -> Result<Vec<u8>, String> {
+    let secret: [u8; 32] = secret
+        .try_into()
+        .map_err(|_| "relay identity secret is invalid".to_string())?;
+    Ok(SigningKey::from_bytes(&secret).verifying_key().as_bytes().to_vec())
+}
+
+fn random_bytes(len: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = vec![0u8; len];
+    fill_random(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn fill_random(dest: &mut [u8]) -> Result<(), String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        getrandom_02::getrandom(dest).map_err(|err| err.to_string())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use rand::RngCore;
+        rand::rngs::OsRng.fill_bytes(dest);
+        Ok(())
     }
 }
 
@@ -607,7 +832,7 @@ fn incoming_step(runtime: &mut Runtime) -> Result<Step, String> {
                 json!({
                     "groupId": group_id,
                     "epoch": item.epoch,
-                    "members": [hex(&runtime.device), hex(&item.sender)],
+                    "members": [hex(&runtime.user_id), hex(&item.sender)],
                 }),
             ))
         }
@@ -682,7 +907,7 @@ fn incoming_step(runtime: &mut Runtime) -> Result<Step, String> {
                 runtime.stage = 6;
                 return Ok(host(
                     "storage.unackedRange",
-                    json!({ "groupId": group_id, "localUserId": hex(&runtime.device) }),
+                    json!({ "groupId": group_id }),
                 ));
             }
             runtime.stage = 0;
@@ -700,14 +925,12 @@ fn incoming_step(runtime: &mut Runtime) -> Result<Step, String> {
         }
         7 => {
             runtime.stage = 8;
-            Ok(host(
-                "relay.send",
-                json!({
-                    "group": runtime.scratch["ack"]["group"],
-                    "epoch": runtime.scratch["ack"]["epoch"],
-                    "message": runtime.scratch["ack"]["message"],
-                }),
-            ))
+            relay_send(
+                runtime,
+                runtime.scratch["ack"]["group"].clone(),
+                runtime.scratch["ack"]["epoch"].clone(),
+                runtime.scratch["ack"]["message"].clone(),
+            )
         }
         8 => {
             runtime.processed_since_ack = 0;
@@ -791,8 +1014,14 @@ fn welcome_step(runtime: &mut Runtime) -> Result<Step, String> {
             runtime.profiles.insert(group_id.clone(), profile.clone());
             runtime.stage = 2;
             Ok(host(
-                "data.put",
-                json!({ "key": format!("{PROFILE_PREFIX}{group_id}"), "value": serde_json::to_vec(&profile).unwrap_or_default() }),
+                "storage.putProfile",
+                json!({
+                    "group": group_id,
+                    "practice": profile.practice,
+                    "name": profile.name,
+                    "address": profile.address,
+                    "epoch": profile.epoch,
+                }),
             ))
         }
         2 => {
@@ -812,7 +1041,7 @@ fn welcome_step(runtime: &mut Runtime) -> Result<Step, String> {
         4 => {
             runtime.pending = None;
             runtime.stage = 5;
-            Ok(host("data.delete", json!({ "key": PENDING_KEY })))
+            Ok(host("storage.deletePendingRequest", json!({})))
         }
         5 => {
             runtime.welcomes.pop_front();
@@ -866,10 +1095,7 @@ fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
             runtime.scratch["epoch"] = json!(epoch);
             runtime.scratch["cipher"] = json!(cipher);
             runtime.stage = 3;
-            Ok(host(
-                "relay.send",
-                json!({ "group": group, "epoch": epoch, "message": cipher }),
-            ))
+            relay_send(runtime, json!(group), json!(epoch), json!(cipher))
         }
         3 => {
             runtime.stage = 4;
@@ -880,7 +1106,7 @@ fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
             let posted: Posted = serde_json::from_value(runtime.scratch["posted"].clone()).unwrap_or(Posted {
                 sequence_number: 0,
                 epoch: runtime.scratch["epoch"].as_u64().unwrap_or(0),
-                sender: runtime.device.clone(),
+                sender: runtime.user_id.clone(),
                 server_received_at: runtime.scratch["now"].as_u64().unwrap_or(0),
             });
             runtime.stage = 5;
@@ -895,7 +1121,7 @@ fn send_step(runtime: &mut Runtime) -> Result<Step, String> {
                         "serverReceivedAt": posted.server_received_at,
                         "receivedAt": runtime.scratch["now"],
                         "sendAt": pending.created_at,
-                        "senderId": hex(&runtime.device),
+                        "senderId": hex(&runtime.user_id),
                         "payload": outgoing_payload(&pending),
                     }
                 }),
@@ -978,14 +1204,12 @@ fn mark_read_step(runtime: &mut Runtime) -> Result<Step, String> {
         }
         3 => {
             runtime.stage = 4;
-            Ok(host(
-                "relay.send",
-                json!({
-                    "group": runtime.scratch["ack"]["group"],
-                    "epoch": runtime.scratch["ack"]["epoch"],
-                    "message": runtime.scratch["ack"]["message"],
-                }),
-            ))
+            relay_send(
+                runtime,
+                runtime.scratch["ack"]["group"].clone(),
+                runtime.scratch["ack"]["epoch"].clone(),
+                runtime.scratch["ack"]["message"].clone(),
+            )
         }
         4 => {
             runtime.stage = 5;
@@ -1010,7 +1234,7 @@ fn mark_read_step(runtime: &mut Runtime) -> Result<Step, String> {
                         "serverReceivedAt": runtime.scratch["posted"]["serverReceivedAt"],
                         "receivedAt": runtime.scratch["now"],
                         "sendAt": runtime.scratch["now"],
-                        "senderId": hex(&runtime.device),
+                        "senderId": hex(&runtime.user_id),
                         "payload": {
                             "type": "acknowledgement",
                             "acknowledgedFrom": runtime.scratch["readRange"]["from"],
@@ -1118,8 +1342,7 @@ fn key_package_step(runtime: &mut Runtime) -> Result<Step, String> {
     match runtime.stage {
         0 => {
             if runtime.engine.is_none() {
-                let engine = Engine::create(runtime.device.clone(), runtime.member.clone())?;
-                runtime.engine = Some(engine);
+                return Err("session is missing".to_string());
             }
             let engine = runtime.engine.as_mut().ok_or_else(|| "session is missing".to_string())?;
             if runtime.key_package.is_empty() {
@@ -1244,51 +1467,71 @@ fn apply_host(runtime: &mut Runtime, result: Value) -> Result<(), String> {
 fn apply_restore(runtime: &mut Runtime, result: Value) -> Result<(), String> {
     match runtime.stage {
         1 => {
-            let Work::Restore(restore) = &mut runtime.work else {
-                return Ok(());
-            };
-            restore.keys = result
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|value| value.as_str().map(str::to_string))
-                .collect();
-            if let Some(key) = restore.keys.first().cloned() {
-                runtime.stage = 11;
-                runtime.scratch["profileKey"] = json!(key);
-            } else {
-                runtime.stage = 1;
+            if !result.is_null() {
+                let stored: StoredIdentity = decode_store(&result)?;
+                runtime.user_secret = stored.user_secret.clone();
+                runtime.device_secret = stored.device_secret.clone();
+                if let (Some(user_id), Some(device_id)) = (stored.user_id.clone(), stored.device_id.clone()) {
+                    runtime.user_id = user_id;
+                    runtime.device = device_id;
+                }
+                let Work::Restore(restore) = &mut runtime.work else {
+                    return Ok(());
+                };
+                restore.identity = Some(stored);
             }
             Ok(())
         }
         2 => {
+            if result.as_bool() != Some(true) {
+                runtime.stage = 3;
+            }
+            Ok(())
+        }
+        16 => {
+            let profiles = result.as_array().cloned().unwrap_or_default();
+            for value in profiles {
+                let group = value["group"].as_str().unwrap_or("").to_string();
+                if group.is_empty() {
+                    continue;
+                }
+                let profile = Profile {
+                    group: from_hex(&group).unwrap_or_default(),
+                    practice: value["practice"].as_str().unwrap_or("").to_string(),
+                    name: value["name"].as_str().unwrap_or("").to_string(),
+                    address: value["address"].as_str().unwrap_or("").to_string(),
+                    epoch: value["epoch"].as_u64().unwrap_or(0),
+                };
+                runtime.profiles.insert(group, profile);
+            }
+            Ok(())
+        }
+        5 => {
             if !result.is_null() {
                 let secret: DeviceSecret = decode_store(&result)?;
-                runtime.device = secret.device;
-                runtime.member = secret.member;
                 runtime.key_package = secret.key_package;
+                runtime.credential = secret.credential;
                 if !secret.mls.is_empty() {
                     runtime.engine = Some(Engine::open(&secret.mls)?);
                 }
             }
             Ok(())
         }
-        3 => {
-            if let Some(bytes) = store_bytes(&result) {
-                if !bytes.is_empty() {
-                    runtime.cursor = String::from_utf8(bytes).unwrap_or_else(|_| "0".to_string());
+        6 => {
+            if let Some(cursor) = result.as_str() {
+                if !cursor.is_empty() {
+                    runtime.cursor = cursor.to_string();
                 }
             }
             Ok(())
         }
-        4 => {
+        7 => {
             if !result.is_null() {
-                runtime.pending = decode_store(&result).ok();
+                runtime.pending = serde_json::from_value(result).ok();
             }
             Ok(())
         }
-        5 => {
+        8 => {
             let Work::Restore(restore) = &mut runtime.work else {
                 return Ok(());
             };
@@ -1301,21 +1544,40 @@ fn apply_restore(runtime: &mut Runtime, result: Value) -> Result<(), String> {
                 .collect();
             Ok(())
         }
-        12 => {
+        9 => {
             if !result.is_null() {
-                let profile: Profile = decode_store(&result)?;
-                runtime.profiles.insert(hex(&profile.group), profile);
+                let signer = store_bytes(&result).unwrap_or_default();
+                if !signer.is_empty() {
+                    let parsed: openmls_basic_credential::SignatureKeyPair =
+                        serde_json::from_slice(&signer).map_err(|err| err.to_string())?;
+                    runtime.scratch["signer"] = json!(signer);
+                    runtime.scratch["mlsPublic"] = json!(parsed.public().to_vec());
+                }
             }
-            let Work::Restore(restore) = &mut runtime.work else {
+            Ok(())
+        }
+        15 => {
+            if result.get("conflict").and_then(Value::as_bool) == Some(true) {
+                runtime.stage = 3;
                 return Ok(());
-            };
-            restore.index += 1;
-            if restore.index < restore.keys.len() {
-                runtime.scratch["profileKey"] = json!(restore.keys[restore.index]);
-                runtime.stage = 11;
-            } else {
-                runtime.stage = 1;
             }
+            let user_id = bytes_field(&result, "userId");
+            let device_id = bytes_field(&result, "deviceId");
+            if user_id.len() != 16 || device_id.len() != 16 {
+                return Err("the relay did not register the user".to_string());
+            }
+            runtime.user_id = user_id;
+            runtime.device = device_id;
+            runtime.stage = 13;
+            Ok(())
+        }
+        21 => {
+            let leaf = bytes_field(&result, "leaf");
+            let ca = bytes_field(&result, "ca");
+            if leaf.is_empty() || ca.is_empty() {
+                return Err("the relay did not issue a credential".to_string());
+            }
+            runtime.credential = ee2e_message_relay::encode_x509_credential(&leaf, &ca);
             Ok(())
         }
         _ => Ok(()),
@@ -1432,10 +1694,14 @@ fn prepare_step(runtime: &mut Runtime) -> Result<Step, String> {
             });
             runtime.stage = 1;
             Ok(host(
-                "data.put",
+                "storage.putPendingRequest",
                 json!({
-                    "key": PENDING_KEY,
-                    "value": serde_json::to_vec(&PendingRequest { practice, text }).unwrap_or_default(),
+                    "practice": {
+                        "id": practice.id,
+                        "name": practice.name,
+                        "address": practice.address,
+                    },
+                    "text": text,
                 }),
             ))
         }
@@ -1452,7 +1718,8 @@ fn save_device(runtime: &Runtime) -> Result<Step, String> {
     let engine = runtime.engine.as_ref().ok_or_else(|| "session is missing".to_string())?;
     let secret = DeviceSecret {
         device: runtime.device.clone(),
-        member: runtime.member.clone(),
+        user_id: runtime.user_id.clone(),
+        credential: engine.credential().to_vec(),
         key_package: runtime.key_package.clone(),
         mls: engine.snapshot()?,
     };
@@ -1649,12 +1916,15 @@ fn from_hex(value: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{create, join};
+    use crate::test_pki::{issue_chain, patient_engine};
+    use crate::join;
 
     struct Host {
         now: u64,
-        data: HashMap<String, Vec<u8>>,
         secrets: HashMap<String, Vec<u8>>,
+        profiles: Vec<Value>,
+        cursor: Option<String>,
+        pending: Value,
         messages: HashMap<String, Vec<ChatMessage>>,
         outgoing: Vec<Outgoing>,
         stored: Vec<Value>,
@@ -1668,10 +1938,21 @@ mod tests {
 
     impl Host {
         fn new() -> Self {
+            let identity = serde_json::to_vec(&StoredIdentity {
+                user_id: Some(vec![7u8; 16]),
+                device_id: Some(vec![8u8; 16]),
+                user_secret: vec![1u8; 32],
+                device_secret: vec![2u8; 32],
+            })
+            .unwrap();
+            let mut secrets = HashMap::new();
+            secrets.insert(IDENTITY_KEY.to_string(), identity);
             Self {
                 now: 1_000,
-                data: HashMap::new(),
-                secrets: HashMap::new(),
+                secrets,
+                profiles: Vec::new(),
+                cursor: None,
+                pending: Value::Null,
                 messages: HashMap::new(),
                 outgoing: Vec::new(),
                 stored: Vec::new(),
@@ -1689,20 +1970,28 @@ mod tests {
             let args = &op["args"];
             match name {
                 "now" => json!(self.now),
-                "data.list" => {
-                    let prefix = args["prefix"].as_str().unwrap_or("");
-                    json!(self.data.keys().filter(|key| key.starts_with(prefix)).cloned().collect::<Vec<_>>())
-                }
-                "data.get" => store_value(self.data.get(args["key"].as_str().unwrap_or(""))),
-                "data.put" => {
-                    self.data.insert(
-                        args["key"].as_str().unwrap_or("").to_string(),
-                        bytes_field(args, "value"),
-                    );
+                "storage.listProfiles" => json!(self.profiles),
+                "storage.putProfile" => {
+                    let group = args["group"].as_str().unwrap_or("").to_string();
+                    self.profiles.retain(|profile| profile["group"].as_str() != Some(group.as_str()));
+                    self.profiles.push(args.clone());
                     Value::Null
                 }
-                "data.delete" => {
-                    self.data.remove(args["key"].as_str().unwrap_or(""));
+                "storage.getCursor" => match &self.cursor {
+                    Some(cursor) => json!(cursor),
+                    None => Value::Null,
+                },
+                "storage.setCursor" => {
+                    self.cursor = args["cursor"].as_str().map(str::to_string);
+                    Value::Null
+                }
+                "storage.getPendingRequest" => self.pending.clone(),
+                "storage.putPendingRequest" => {
+                    self.pending = args.clone();
+                    Value::Null
+                }
+                "storage.deletePendingRequest" => {
+                    self.pending = Value::Null;
                     Value::Null
                 }
                 "secrets.get" => store_value(self.secrets.get(args["key"].as_str().unwrap_or(""))),
@@ -1717,6 +2006,7 @@ mod tests {
                     let prefix = args["prefix"].as_str().unwrap_or("");
                     json!(self.secrets.keys().filter(|key| key.starts_with(prefix)).cloned().collect::<Vec<_>>())
                 }
+                "storage.setUserId" => Value::Null,
                 "storage.getLastMessages" => {
                     let group = args["groupId"].as_str().unwrap_or("");
                     serde_json::to_value(self.messages.get(group).cloned().unwrap_or_default()).unwrap()
@@ -1777,6 +2067,18 @@ mod tests {
                 "storage.getConversationSummaries" => json!(self.summaries),
                 "storage.markRead" => self.read_range.clone(),
                 "relay.start" => Value::Null,
+                "relay.deviceKnown" => json!(true),
+                "relay.registerUser" => json!({
+                    "userId": vec![7u8; 16],
+                    "deviceId": vec![8u8; 16],
+                }),
+                "relay.issueCredential" => {
+                    let user_id = bytes_field(args, "userId");
+                    let mls_public = bytes_field(args, "mlsPublicKey");
+                    let chain = issue_chain(ee2e_message_relay::ROLE_PATIENT, &user_id, &mls_public);
+                    let (leaf, ca) = ee2e_message_relay::decode_x509_credential(&chain).unwrap();
+                    json!({ "leaf": leaf, "ca": ca })
+                }
                 "relay.send" => {
                     self.sent.push(args.clone());
                     json!({
@@ -1833,8 +2135,6 @@ mod tests {
             &serde_json::to_vec(&json!({
                 "op": "manager",
                 "action": "create",
-                "device": vec![7u8; 16],
-                "member": vec![9u8; 16],
             }))
             .unwrap(),
         ))
@@ -1847,9 +2147,11 @@ mod tests {
         let mut host = Host::new();
         let id = create_manager();
         drive(id, "restore", json!({}), &mut host);
-        let created = create(vec![7u8; 16], vec![9u8; 16]).unwrap();
-        let practice = crate::tests_support::practice_welcome(&created.key_package, [3u8; 16]);
-        let joined = join(created.snapshot, practice.welcome.clone()).unwrap();
+        let engine = patient_engine([8u8; 16], [7u8; 16]);
+        let created_snapshot = engine.snapshot().unwrap();
+        let created_package = engine.key_package_bytes().to_vec();
+        let practice = crate::practice_welcome(&created_package, [3u8; 16]);
+        let joined = join(created_snapshot, practice.welcome.clone()).unwrap();
         {
             let mut managers = MANAGERS.lock().unwrap();
             let runtime = managers[id as usize].as_mut().unwrap();
@@ -1886,9 +2188,11 @@ mod tests {
         let mut host = Host::new();
         let id = create_manager();
         drive(id, "restore", json!({}), &mut host);
-        let created = create(vec![7u8; 16], vec![9u8; 16]).unwrap();
-        let practice = crate::tests_support::practice_welcome(&created.key_package, [4u8; 16]);
-        let joined = join(created.snapshot, practice.welcome.clone()).unwrap();
+        let engine = patient_engine([8u8; 16], [7u8; 16]);
+        let created_snapshot = engine.snapshot().unwrap();
+        let created_package = engine.key_package_bytes().to_vec();
+        let practice = crate::practice_welcome(&created_package, [4u8; 16]);
+        let joined = join(created_snapshot, practice.welcome.clone()).unwrap();
         {
             let mut managers = MANAGERS.lock().unwrap();
             let runtime = managers[id as usize].as_mut().unwrap();
@@ -1901,6 +2205,8 @@ mod tests {
             &mut host,
         );
         assert_eq!(host.sent.len(), 1);
+        assert_eq!(bytes_field(&host.sent[0], "userSignature").len(), 64);
+        assert_eq!(bytes_field(&host.sent[0], "deviceSignature").len(), 64);
         host.missing.insert(
             hex(&joined.group),
             Missing {
@@ -1943,9 +2249,11 @@ mod tests {
         let mut host = Host::new();
         let id = create_manager();
         drive(id, "restore", json!({}), &mut host);
-        let created = create(vec![7u8; 16], vec![9u8; 16]).unwrap();
-        let practice = crate::tests_support::practice_welcome(&created.key_package, [6u8; 16]);
-        let joined = join(created.snapshot, practice.welcome.clone()).unwrap();
+        let engine = patient_engine([8u8; 16], [7u8; 16]);
+        let created_snapshot = engine.snapshot().unwrap();
+        let created_package = engine.key_package_bytes().to_vec();
+        let practice = crate::practice_welcome(&created_package, [6u8; 16]);
+        let joined = join(created_snapshot, practice.welcome.clone()).unwrap();
         {
             let mut managers = MANAGERS.lock().unwrap();
             let runtime = managers[id as usize].as_mut().unwrap();
@@ -1977,12 +2285,14 @@ mod tests {
         let mut host = Host::new();
         let id = create_manager();
         drive(id, "restore", json!({}), &mut host);
-        let created = create(vec![7u8; 16], vec![9u8; 16]).unwrap();
-        let first = crate::tests_support::practice_welcome(&created.key_package, [8u8; 16]);
-        let joined = join(created.snapshot, first.welcome.clone()).unwrap();
+        let engine = patient_engine([8u8; 16], [7u8; 16]);
+        let created_snapshot = engine.snapshot().unwrap();
+        let created_package = engine.key_package_bytes().to_vec();
+        let first = crate::practice_welcome(&created_package, [8u8; 16]);
+        let joined = join(created_snapshot, first.welcome.clone()).unwrap();
         let mut engine = Engine::open(&joined.snapshot).unwrap();
         let next_package = engine.create_key_package().unwrap();
-        let second = crate::tests_support::practice_welcome(&next_package, [9u8; 16]);
+        let second = crate::practice_welcome(&next_package, [9u8; 16]);
         let joined_again = join(engine.snapshot().unwrap(), second.welcome.clone()).unwrap();
         {
             let mut managers = MANAGERS.lock().unwrap();
@@ -2048,5 +2358,24 @@ mod tests {
         let marked = drive(id, "markRead", json!({ "group": hex(&second.group) }), &mut host);
         assert_eq!(marked["result"][0]["unreadCount"], 0);
         assert!(host.sent.iter().any(|item| item["epoch"].as_u64().is_some()));
+    }
+
+    #[test]
+    fn restore_loads_identity_and_issued_credential() {
+        let mut host = Host::new();
+        let id = create_manager();
+        let restored = drive(id, "restore", json!({}), &mut host);
+        assert_eq!(restored["result"]["userId"], hex(&[7u8; 16]));
+        assert_eq!(restored["result"]["device"], hex(&[8u8; 16]));
+        assert!(restored["result"]["identity"]["userSecret"].is_null());
+        assert!(restored["result"]["identity"]["deviceSecret"].is_null());
+        assert_eq!(bytes_field(&restored["result"]["identity"], "userId"), vec![7u8; 16]);
+        assert_eq!(bytes_field(&restored["result"]["identity"], "deviceId"), vec![8u8; 16]);
+        let managers = MANAGERS.lock().unwrap();
+        let runtime = managers[id as usize].as_ref().unwrap();
+        let engine = runtime.engine.as_ref().unwrap();
+        assert!(!engine.credential().is_empty());
+        assert_eq!(engine.user_id(), &[7u8; 16]);
+        assert!(!engine.key_package_bytes().is_empty());
     }
 }

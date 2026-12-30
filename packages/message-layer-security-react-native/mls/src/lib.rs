@@ -1,4 +1,6 @@
 mod manager;
+#[cfg(test)]
+mod test_pki;
 
 use std::collections::HashMap;
 
@@ -10,7 +12,8 @@ use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 
-const CIPHERSUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519;
+pub(crate) const CIPHERSUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519;
+const ROOT_CERTIFICATE: &str = include_str!("../root.crt");
 
 struct Provider {
     crypto: RustCrypto,
@@ -60,16 +63,11 @@ impl Provider {
 }
 
 #[derive(Serialize, Deserialize)]
-struct PatientCredential {
-    role: String,
-    #[serde(with = "serde_bytes")]
-    member: Vec<u8>,
-}
-
-#[derive(Serialize, Deserialize)]
 struct Snapshot {
     device: Vec<u8>,
-    member: Vec<u8>,
+    #[serde(rename = "userId")]
+    user_id: Vec<u8>,
+    credential: Vec<u8>,
     key_package: Vec<u8>,
     #[serde(default)]
     group: Vec<u8>,
@@ -83,7 +81,8 @@ pub(crate) struct Engine {
     provider: Provider,
     signer: SignatureKeyPair,
     device: Vec<u8>,
-    member: Vec<u8>,
+    user_id: Vec<u8>,
+    credential: Vec<u8>,
     key_package: Vec<u8>,
     groups: Vec<Vec<u8>>,
 }
@@ -94,7 +93,10 @@ struct Request {
     #[serde(default)]
     device: Option<ByteBuf>,
     #[serde(default)]
-    member: Option<ByteBuf>,
+    #[serde(rename = "userId")]
+    user_id: Option<ByteBuf>,
+    #[serde(default)]
+    credential: Option<ByteBuf>,
     #[serde(default)]
     snapshot: Option<ByteBuf>,
     #[serde(default)]
@@ -130,7 +132,11 @@ pub fn call(bytes: &[u8]) -> Vec<u8> {
         Err(err) => return encode_error(&err.to_string()),
     };
     let result = match request.op.as_str() {
-        "create" => create(bytes_of(request.device), bytes_of(request.member)),
+        "create" => create(
+            bytes_of(request.device),
+            bytes_of(request.user_id),
+            bytes_of(request.credential),
+        ),
         "createKeyPackage" => create_key_package(bytes_of(request.snapshot)),
         "join" => join(bytes_of(request.snapshot), bytes_of(request.welcome)),
         "encrypt" => encrypt(bytes_of(request.snapshot), bytes_of(request.group), request.text.unwrap_or_default()),
@@ -150,11 +156,11 @@ pub fn call(bytes: &[u8]) -> Vec<u8> {
     }
 }
 
-fn create(device: Vec<u8>, member: Vec<u8>) -> Result<Response, String> {
-    if device.len() != 16 || member.len() != 16 {
-        return Err("device and member ids must be 16 bytes".to_string());
+fn create(device: Vec<u8>, user_id: Vec<u8>, credential: Vec<u8>) -> Result<Response, String> {
+    if device.len() != 16 || user_id.len() != 16 {
+        return Err("device and user ids must be 16 bytes".to_string());
     }
-    let engine = Engine::create(device, member)?;
+    let engine = Engine::create(device, user_id, credential)?;
     let key_package = engine.key_package.clone();
     let snapshot = engine.snapshot()?;
     Ok(response(snapshot, key_package, Vec::new(), 0, Vec::new(), String::new()))
@@ -255,44 +261,60 @@ fn bytes_of(value: Option<ByteBuf>) -> Vec<u8> {
 }
 
 impl Engine {
-    pub(crate) fn create(device: Vec<u8>, member: Vec<u8>) -> Result<Self, String> {
-        let provider = Provider::new();
+    pub(crate) fn new_signer() -> Result<(Vec<u8>, Vec<u8>), String> {
         let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(show)?;
+        let public_key = signer.public().to_vec();
+        let stored = serde_json::to_vec(&signer).map_err(show)?;
+        Ok((stored, public_key))
+    }
+
+    pub(crate) fn create(device: Vec<u8>, user_id: Vec<u8>, credential: Vec<u8>) -> Result<Self, String> {
+        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(show)?;
+        Self::create_with_signer(device, user_id, signer, credential)
+    }
+
+    pub(crate) fn create_with_signer(
+        device: Vec<u8>,
+        user_id: Vec<u8>,
+        signer: SignatureKeyPair,
+        credential: Vec<u8>,
+    ) -> Result<Self, String> {
+        if device.len() != 16 || user_id.len() != 16 {
+            return Err("device and user ids must be 16 bytes".to_string());
+        }
+        verify_patient_chain(&credential, &user_id, signer.public())?;
+        let provider = Provider::new();
         signer.store(provider.storage()).map_err(show)?;
-        let credential = serde_json::to_vec(&PatientCredential {
-            role: "patient".to_string(),
-            member: member.clone(),
-        })
-        .map_err(show)?;
-        let credential = CredentialWithKey {
-            credential: BasicCredential::new(credential).into(),
-            signature_key: signer.public().into(),
-        };
-        let bundle = KeyPackage::builder()
-            .build(CIPHERSUITE, &provider, &signer, credential)
-            .map_err(show)?;
-        let key_package = bundle.key_package().tls_serialize_detached().map_err(show)?;
-        Ok(Self {
+        let mut engine = Self {
             provider,
             signer,
             device,
-            member,
-            key_package,
+            user_id,
+            credential,
+            key_package: Vec::new(),
             groups: Vec::new(),
-        })
+        };
+        engine.create_key_package()?;
+        Ok(engine)
+    }
+
+    pub(crate) fn create_from_stored_signer(
+        device: Vec<u8>,
+        user_id: Vec<u8>,
+        signer_bytes: &[u8],
+        credential: Vec<u8>,
+    ) -> Result<Self, String> {
+        let signer: SignatureKeyPair = serde_json::from_slice(signer_bytes).map_err(show)?;
+        Self::create_with_signer(device, user_id, signer, credential)
     }
 
     pub(crate) fn create_key_package(&mut self) -> Result<Vec<u8>, String> {
-        let credential = serde_json::to_vec(&PatientCredential {
-            role: "patient".to_string(),
-            member: self.member.clone(),
-        })
-        .map_err(show)?;
         let credential = CredentialWithKey {
-            credential: BasicCredential::new(credential).into(),
+            credential: Credential::new(CredentialType::X509, self.credential.clone()),
             signature_key: self.signer.public().into(),
         };
         let bundle = KeyPackage::builder()
+            .leaf_node_capabilities(mls_capabilities())
             .build(CIPHERSUITE, &self.provider, &self.signer, credential)
             .map_err(show)?;
         let key_package = bundle.key_package().tls_serialize_detached().map_err(show)?;
@@ -306,6 +328,7 @@ impl Engine {
         provider.import_storage(snapshot.storage);
         let signer: SignatureKeyPair = serde_json::from_slice(&snapshot.signer).map_err(show)?;
         signer.store(provider.storage()).map_err(show)?;
+        verify_patient_chain(&snapshot.credential, &snapshot.user_id, signer.public())?;
         let mut groups = snapshot.groups;
         if groups.is_empty() && snapshot.group.len() == 16 {
             groups.push(snapshot.group);
@@ -314,7 +337,8 @@ impl Engine {
             provider,
             signer,
             device: snapshot.device,
-            member: snapshot.member,
+            user_id: snapshot.user_id,
+            credential: snapshot.credential,
             key_package: snapshot.key_package,
             groups,
         })
@@ -323,7 +347,8 @@ impl Engine {
     pub(crate) fn snapshot(&self) -> Result<Vec<u8>, String> {
         let snapshot = Snapshot {
             device: self.device.clone(),
-            member: self.member.clone(),
+            user_id: self.user_id.clone(),
+            credential: self.credential.clone(),
             key_package: self.key_package.clone(),
             group: self.groups.last().cloned().unwrap_or_default(),
             groups: self.groups.clone(),
@@ -341,6 +366,7 @@ impl Engine {
         let config = MlsGroupJoinConfig::builder().build();
         let staged = StagedWelcome::new_from_welcome(&self.provider, &config, welcome, None).map_err(show)?;
         let group = staged.into_group(&self.provider).map_err(show)?;
+        verify_practice_members(&group, self.signer.public())?;
         let group_id = group.group_id().as_slice().to_vec();
         let epoch = group.epoch().as_u64();
         if !self.groups.iter().any(|item| item == &group_id) {
@@ -375,12 +401,12 @@ impl Engine {
         Ok((epoch, message))
     }
 
-    pub(crate) fn device(&self) -> &[u8] {
-        &self.device
+    pub(crate) fn user_id(&self) -> &[u8] {
+        &self.user_id
     }
 
-    pub(crate) fn member(&self) -> &[u8] {
-        &self.member
+    pub(crate) fn credential(&self) -> &[u8] {
+        &self.credential
     }
 
     pub(crate) fn key_package_bytes(&self) -> &[u8] {
@@ -401,6 +427,52 @@ impl Engine {
         let decoded = ee2e_message_relay::decode_application(&plain)?;
         serde_json::to_string(&decoded).map_err(|err| err.to_string())
     }
+}
+
+pub(crate) fn mls_capabilities() -> Capabilities {
+    Capabilities::builder()
+        .credentials(vec![CredentialType::Basic, CredentialType::X509])
+        .build()
+}
+
+fn verify_patient_chain(chain: &[u8], user_id: &[u8], mls_public_key: &[u8]) -> Result<(), String> {
+    let root = ee2e_message_relay::pem_to_der(ROOT_CERTIFICATE)?;
+    ee2e_message_relay::verify_credential(
+        &root,
+        chain,
+        ee2e_message_relay::ROLE_PATIENT,
+        Some(user_id),
+        mls_public_key,
+    )?;
+    Ok(())
+}
+
+fn verify_practice_members(group: &MlsGroup, own_signature_key: &[u8]) -> Result<(), String> {
+    let root = ee2e_message_relay::pem_to_der(ROOT_CERTIFICATE)?;
+    let mut found = false;
+    for member in group.members() {
+        if member.signature_key == own_signature_key {
+            continue;
+        }
+        if member.credential.credential_type() != CredentialType::X509 {
+            return Err("practice credential must be an x509 credential".to_string());
+        }
+        let issued = ee2e_message_relay::verify_credential(
+            &root,
+            member.credential.serialized_content(),
+            ee2e_message_relay::ROLE_PRACTICE,
+            None,
+            &member.signature_key,
+        )?;
+        if issued.user_id.len() != 16 {
+            return Err("credential user id is invalid".to_string());
+        }
+        found = true;
+    }
+    if !found {
+        return Err("practice credential is missing".to_string());
+    }
+    Ok(())
 }
 
 fn show(err: impl std::fmt::Debug) -> String {
@@ -468,132 +540,48 @@ mod wasm_api {
 }
 
 #[cfg(test)]
-pub(crate) mod tests_support {
-    use super::*;
-    use openmls_rust_crypto::OpenMlsRustCrypto;
-
-    pub struct PracticeChat {
-        pub group: Vec<u8>,
-        pub welcome: Vec<u8>,
-        provider: OpenMlsRustCrypto,
-        signer: SignatureKeyPair,
-    }
-
-    impl PracticeChat {
-        pub fn encrypt_note(&self, text: &str) -> Vec<u8> {
-            let mut group = MlsGroup::load(self.provider.storage(), &GroupId::from_slice(&self.group))
-                .unwrap()
-                .unwrap();
-            let plain = ee2e_message_relay::encode_note(text).unwrap();
-            group.create_message(&self.provider, &self.signer, &plain).unwrap().to_bytes().unwrap()
-        }
-    }
-
-    pub fn practice_welcome(key_package: &[u8], group_id: [u8; 16]) -> PracticeChat {
-        let practice = OpenMlsRustCrypto::default();
-        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap();
-        signer.store(practice.storage()).unwrap();
-        let credential = CredentialWithKey {
-            credential: BasicCredential::new(b"practice".to_vec()).into(),
-            signature_key: signer.public().into(),
-        };
-        let config = MlsGroupCreateConfig::builder()
-            .ciphersuite(CIPHERSUITE)
-            .use_ratchet_tree_extension(true)
-            .build();
-        let mut practice_group = MlsGroup::new_with_group_id(
-            &practice,
-            &signer,
-            &config,
-            GroupId::from_slice(&group_id),
-            credential,
-        )
-        .unwrap();
-        let incoming = KeyPackageIn::tls_deserialize_exact(key_package).unwrap();
-        let package = incoming.validate(practice.crypto(), ProtocolVersion::Mls10).unwrap();
-        let (_commit, welcome, _info) = practice_group.add_members(&practice, &signer, &[package]).unwrap();
-        practice_group.merge_pending_commit(&practice).unwrap();
-        PracticeChat {
-            group: group_id.to_vec(),
-            welcome: welcome.to_bytes().unwrap(),
-            provider: practice,
-            signer,
-        }
-    }
-}
+pub(crate) use test_pki::practice_welcome;
 
 #[cfg(test)]
 mod tests {
-    use openmls_rust_crypto::OpenMlsRustCrypto;
     use super::*;
+    use crate::test_pki::{patient_engine, practice_welcome, practice_welcome_with_basic_credential};
+
+    fn created_patient() -> (Engine, Vec<u8>, Vec<u8>) {
+        let engine = patient_engine([7u8; 16], [9u8; 16]);
+        let snapshot = engine.snapshot().unwrap();
+        let key_package = engine.key_package_bytes().to_vec();
+        (engine, snapshot, key_package)
+    }
 
     #[test]
     fn patient_joins_and_exchanges_notes() {
-        let device = [7u8; 16];
-        let member = [9u8; 16];
-        let created = create(device.to_vec(), member.to_vec()).unwrap();
-        assert!(created.error.is_empty());
-        assert!(!created.key_package.is_empty());
-
-        let practice = OpenMlsRustCrypto::default();
-        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap();
-        signer.store(practice.storage()).unwrap();
-        let credential = CredentialWithKey {
-            credential: BasicCredential::new(b"practice".to_vec()).into(),
-            signature_key: signer.public().into(),
-        };
-        let config = MlsGroupCreateConfig::builder()
-            .ciphersuite(CIPHERSUITE)
-            .use_ratchet_tree_extension(true)
-            .build();
+        let (_engine, snapshot, key_package) = created_patient();
+        assert!(!key_package.is_empty());
         let mut group_id = [3u8; 16];
         group_id[0] = 4;
-        let mut practice_group = MlsGroup::new_with_group_id(
-            &practice,
-            &signer,
-            &config,
-            GroupId::from_slice(&group_id),
-            credential,
-        )
-        .unwrap();
-        let incoming = KeyPackageIn::tls_deserialize_exact(&created.key_package).unwrap();
-        let package = incoming.validate(practice.crypto(), ProtocolVersion::Mls10).unwrap();
-        let (_commit, welcome, _info) = practice_group.add_members(&practice, &signer, &[package]).unwrap();
-        practice_group.merge_pending_commit(&practice).unwrap();
-        let welcome_bytes = welcome.to_bytes().unwrap();
-        let joined = join(created.snapshot.clone(), welcome_bytes).unwrap();
+        let practice = practice_welcome(&key_package, group_id);
+        let joined = join(snapshot, practice.welcome.clone()).unwrap();
         assert!(joined.error.is_empty());
         assert_eq!(joined.group, group_id.to_vec());
 
-        let plain = ee2e_message_relay::encode_note("hello from the practice").unwrap();
-        let outgoing = practice_group.create_message(&practice, &signer, &plain).unwrap().to_bytes().unwrap();
+        let outgoing = practice.encrypt_note("hello from the practice");
         let opened = decrypt(joined.snapshot.clone(), joined.group.clone(), outgoing).unwrap();
         let decoded: serde_json::Value = serde_json::from_str(&opened.text).unwrap();
         assert_eq!(decoded["type"], "text");
         assert_eq!(decoded["text"], "hello from the practice");
 
         let sealed = encrypt(opened.snapshot, joined.group.clone(), "hello from the patient".to_string()).unwrap();
-        let incoming = MlsMessageIn::tls_deserialize_exact(&sealed.message).unwrap();
-        let protocol = incoming.try_into_protocol_message().unwrap();
-        let processed = practice_group.process_message(&practice, protocol).unwrap();
-        match processed.into_content() {
-            ProcessedMessageContent::ApplicationMessage(application) => {
-                assert_eq!(
-                    ee2e_message_relay::decode_note(&application.into_bytes()).unwrap(),
-                    "hello from the patient"
-                );
-            }
-            _ => panic!("expected an application message"),
-        }
+        practice.decrypt(&sealed.message);
     }
 
     #[test]
     fn session_keeps_two_groups_and_creates_key_package() {
-        let created = create(vec![7u8; 16], vec![9u8; 16]).unwrap();
-        let first = practice_welcome(&created.key_package, [3u8; 16]);
-        let joined_first = join(created.snapshot.clone(), first.welcome.clone()).unwrap();
+        let (_engine, snapshot, key_package) = created_patient();
+        let first = practice_welcome(&key_package, [3u8; 16]);
+        let joined_first = join(snapshot, first.welcome.clone()).unwrap();
         let second_package = create_key_package(joined_first.snapshot.clone()).unwrap();
-        assert_ne!(second_package.key_package, created.key_package);
+        assert_ne!(second_package.key_package, key_package);
         let second = practice_welcome(&second_package.key_package, [5u8; 16]);
         let joined_second = join(second_package.snapshot.clone(), second.welcome.clone()).unwrap();
         assert!(is_joined(joined_second.snapshot.clone(), first.group.clone()).unwrap().text == "1");
@@ -602,13 +590,13 @@ mod tests {
         let opened_first = decrypt(
             joined_second.snapshot.clone(),
             first.group.clone(),
-            first.encrypt("one"),
+            first.encrypt_note("one"),
         )
         .unwrap();
         let opened_second = decrypt(
             opened_first.snapshot.clone(),
             second.group.clone(),
-            second.encrypt("two"),
+            second.encrypt_note("two"),
         )
         .unwrap();
         let first_text: serde_json::Value = serde_json::from_str(&opened_first.text).unwrap();
@@ -623,61 +611,11 @@ mod tests {
         first.decrypt(&sealed.message);
     }
 
-    struct PracticeChat {
-        group: Vec<u8>,
-        welcome: Vec<u8>,
-        provider: OpenMlsRustCrypto,
-        signer: SignatureKeyPair,
-    }
-
-    impl PracticeChat {
-        fn encrypt(&self, text: &str) -> Vec<u8> {
-            let mut group = MlsGroup::load(self.provider.storage(), &GroupId::from_slice(&self.group))
-                .unwrap()
-                .unwrap();
-            let plain = ee2e_message_relay::encode_note(text).unwrap();
-            group.create_message(&self.provider, &self.signer, &plain).unwrap().to_bytes().unwrap()
-        }
-
-        fn decrypt(&self, message: &[u8]) {
-            let mut group = MlsGroup::load(self.provider.storage(), &GroupId::from_slice(&self.group))
-                .unwrap()
-                .unwrap();
-            let incoming = MlsMessageIn::tls_deserialize_exact(message).unwrap();
-            let protocol = incoming.try_into_protocol_message().unwrap();
-            group.process_message(&self.provider, protocol).unwrap();
-        }
-    }
-
-    fn practice_welcome(key_package: &[u8], group_id: [u8; 16]) -> PracticeChat {
-        let practice = OpenMlsRustCrypto::default();
-        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap();
-        signer.store(practice.storage()).unwrap();
-        let credential = CredentialWithKey {
-            credential: BasicCredential::new(b"practice".to_vec()).into(),
-            signature_key: signer.public().into(),
-        };
-        let config = MlsGroupCreateConfig::builder()
-            .ciphersuite(CIPHERSUITE)
-            .use_ratchet_tree_extension(true)
-            .build();
-        let mut practice_group = MlsGroup::new_with_group_id(
-            &practice,
-            &signer,
-            &config,
-            GroupId::from_slice(&group_id),
-            credential,
-        )
-        .unwrap();
-        let incoming = KeyPackageIn::tls_deserialize_exact(key_package).unwrap();
-        let package = incoming.validate(practice.crypto(), ProtocolVersion::Mls10).unwrap();
-        let (_commit, welcome, _info) = practice_group.add_members(&practice, &signer, &[package]).unwrap();
-        practice_group.merge_pending_commit(&practice).unwrap();
-        PracticeChat {
-            group: group_id.to_vec(),
-            welcome: welcome.to_bytes().unwrap(),
-            provider: practice,
-            signer,
-        }
+    #[test]
+    fn join_rejects_a_non_practice_leaf() {
+        let (_engine, snapshot, key_package) = created_patient();
+        let practice = practice_welcome_with_basic_credential(&key_package, [3u8; 16]);
+        let joined = join(snapshot, practice.welcome);
+        assert!(joined.is_err());
     }
 }

@@ -30,6 +30,7 @@ struct Problem {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app_env = app_env::AppEnv::load();
     app_env::warn_if_development(app_env);
+    let _root_certificate = include_str!("../root.crt");
     let address = env::var("DIRECTORY_ADDR").unwrap_or_else(|_| "127.0.0.1:7402".to_string());
     let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
         "postgres://directory:directory@127.0.0.1:5432/directory".to_string()

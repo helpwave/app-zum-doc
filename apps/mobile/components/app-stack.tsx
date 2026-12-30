@@ -71,6 +71,13 @@ export function AppStack() {
           }}
         />
         <Stack.Screen
+          name="scan-identification"
+          options={{
+            animation: "slide_from_right",
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
           name="chat/[id]"
           options={{
             animation: "slide_from_right",

@@ -13,6 +13,11 @@ Patients use it to reach a doctor's office from their own phone.
 - Read and send chat with the office through the inbox and the message relay.
 - Keep personal information and a medication list, including a scan of a package barcode.
 - Hold the device key pair on the phone. The private key is not sent to the host.
+- Register one user and one device with the message relay on MLS startup, persist the assigned ids, fetch a relay-issued patient credential bound to that user id, and send both ids in a pairing request. Only the requesting device receives the welcome.
+- Verify the practice certificate chain, role, user id, and MLS key in the welcome before joining. Chat, acknowledgements, and appointment commands stay application payloads and do not resend the credential.
+- Keep the relay user and device secrets in the message manager. The JavaScript relay identity holds only the public user id and device id. The manager signs each outbound relay message with both secrets.
+- Persist the local user id in message storage. Restore writes that id. Reads and writes that need it throw `MessageStorageError` when it is missing.
+- Keep non-sensitive manager state in message storage: group profiles, the relay cursor, and a pending communication request. Secrets stay in the high confidentiality store.
 
 Home, chat, and profile are the three main tabs. Request flows, doctor search, medication, and a single conversation open as further screens.
 

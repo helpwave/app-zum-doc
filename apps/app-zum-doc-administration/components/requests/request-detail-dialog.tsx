@@ -1,15 +1,17 @@
 import type { ReactNode } from 'react'
 import { useMemo, useState } from 'react'
-import { Button, Dialog, Select } from '@helpwave/hightide'
+import { Button, Dialog } from '@helpwave/hightide'
 import { MessageSquare } from 'lucide-react'
 import {
   formatPatientDateOfBirth,
+  hasPersonalInformation,
   isPracticeAppointment,
   isPracticeChat,
   isPracticePrescription,
   isPracticeReferral,
   nextPatientRequestStatuses,
   patientProfileFullName,
+  suggestedPatientsForIdentification,
   toAppLocale,
   type ChatCommunication,
   type PatientRequestStatus,
@@ -27,23 +29,11 @@ import { RequestStatusChip, RequestTypeChip } from '@/components/request-chips'
 import { AppointmentWorkflowActions } from '@/components/requests/appointment-workflow-actions'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
 import { statusActionLabel } from '@/lib/labels'
+import { practicePatientLabel } from '@/lib/patient-label'
 import { practiceRequestTitle } from '@/lib/request-title'
 import { specializationLabel } from '@/lib/specializations'
 
-const newPatientValue = 'new'
 const noPatients: PracticePatient[] = []
-
-function calendarKey(date: Date): string {
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
-function samePatient(patient: PracticePatient, request: ChatCommunication): boolean {
-  return patient.firstName.trim().toLocaleLowerCase() === request.firstName.trim().toLocaleLowerCase()
-    && patient.lastName.trim().toLocaleLowerCase() === request.lastName.trim().toLocaleLowerCase()
-    && calendarKey(patient.dateOfBirth) === calendarKey(request.dateOfBirth)
-}
 
 function RequestAttribute({
   label,
@@ -58,6 +48,10 @@ function RequestAttribute({
       <dd className="min-w-0 text-left">{children}</dd>
     </>
   )
+}
+
+function chatPersonalInformation(request: ChatCommunication) {
+  return request.identification?.personalInformation
 }
 
 export function RequestDetailDialog({
@@ -81,62 +75,39 @@ export function RequestDetailDialog({
   const request = requestQuery.data
   const patients = patientsQuery.data ?? noPatients
   const chatRequest = request && isPracticeChat(request) ? request : undefined
-  const matchedPatient = useMemo(
-    () => chatRequest ? patients.find((item) => samePatient(item, chatRequest)) : undefined,
+  const suggestions = useMemo(
+    () => chatRequest
+      ? suggestedPatientsForIdentification(patients, chatPersonalInformation(chatRequest))
+      : [],
     [chatRequest, patients]
   )
-  const preferredPatientId = matchedPatient?.id ?? newPatientValue
   const requestKey = chatRequest?.id ?? ''
   const [selection, setSelection] = useState({
     requestKey,
-    preferredPatientId,
-    value: preferredPatientId,
+    value: '',
   })
-  if (
-    selection.requestKey !== requestKey
-    || (selection.preferredPatientId !== preferredPatientId && selection.value === selection.preferredPatientId)
-  ) {
+  if (selection.requestKey !== requestKey) {
     setSelection({
       requestKey,
-      preferredPatientId,
-      value: preferredPatientId,
+      value: '',
     })
   }
   const selectedPatientId = selection.value
-  const setSelectedPatientId = (value: string) => {
-    setSelection({
-      requestKey,
-      preferredPatientId,
-      value,
-    })
-  }
-  const patientOptions = useMemo(() => {
-    if (!chatRequest) {
-      return []
-    }
-    const existing = patients.map((item) => ({
-      id: item.id,
-      label: `${patientProfileFullName(item)} · ${formatPatientDateOfBirth(item.dateOfBirth, locale)}`,
-    }))
-    if (matchedPatient) {
-      return existing
-    }
-    const writtenName = `${chatRequest.firstName} ${chatRequest.lastName}`.trim()
-    return [
-      {
-        id: newPatientValue,
-        label: `${t('newPatientEntry')}: ${writtenName}`,
-      },
-      ...existing,
-    ]
-  }, [chatRequest, locale, matchedPatient, patients, t])
   const pendingChat = chatRequest?.status === 'requested'
-  const patient = pendingChat
-    ? patients.find((item) => item.id === selectedPatientId)
-    : patients.find((item) => item.id === request?.patient.id)
+  const linkedPatient = patients.find((item) => item.id === request?.patient.id)
+  const selectedPatient = patients.find((item) => item.id === selectedPatientId)
+  const patient = pendingChat ? selectedPatient : linkedPatient
   const nextStatuses = request && !pendingChat && request.kind !== 'appointment'
     ? nextPatientRequestStatuses(request.kind, request.status)
     : []
+  const canAddPatient = chatRequest != null && hasPersonalInformation(chatPersonalInformation(chatRequest))
+  const chatHref = chatRequest?.conversationId
+    ?? (request?.patient.id ? `/chat/${request.patient.id}` : '')
+  const openChatHref = chatRequest?.conversationId
+    ? `/chat/${chatRequest.conversationId}?requestId=${chatRequest.id}`
+    : chatHref.length > 0
+      ? `${chatHref}?requestId=${request?.id ?? ''}`
+      : ''
 
   const onStatus = (status: PatientRequestStatus, profileId?: string) => {
     if (!request) {
@@ -221,30 +192,55 @@ export function RequestDetailDialog({
                     )}
                     {isPracticeChat(request) && (
                       <>
-                        <RequestAttribute label={t('dateOfBirth')}>
-                          {formatPatientDateOfBirth(request.dateOfBirth, locale)}
+                        <RequestAttribute label={t('patient')}>
+                          {practicePatientLabel(request.patient, t)}
                         </RequestAttribute>
+                        {hasPersonalInformation(chatPersonalInformation(request)) && (
+                          <RequestAttribute label={t('dateOfBirth')}>
+                            {formatPatientDateOfBirth(request.dateOfBirth, locale)}
+                          </RequestAttribute>
+                        )}
+                        {request.identification?.patientCode && (
+                          <RequestAttribute label={t('identificationCode')}>
+                            {request.identification.patientCode}
+                          </RequestAttribute>
+                        )}
                         <RequestAttribute label={t('requestMessage')}>
                           {request.message}
                         </RequestAttribute>
                         {request.status === 'requested' && (
-                          <RequestAttribute label={t('patient')}>
-                            <Select
-                              value={selectedPatientId}
-                              onValueChange={(next) => {
-                                if (next) {
-                                  setSelectedPatientId(next)
-                                }
-                              }}
-                            >
-                              {patientOptions.map((option) => (
-                                <Select.Option
-                                  key={option.id}
-                                  value={option.id}
-                                  label={option.label}
-                                />
+                          <RequestAttribute label={t('suggestedPatients')}>
+                            <div className="flex-col-2">
+                              {suggestions.length === 0 ? (
+                                <span className="text-description">{t('noSuggestedPatients')}</span>
+                              ) : suggestions.map((item) => (
+                                <Button
+                                  key={item.id}
+                                  color={selectedPatientId === item.id ? 'primary' : 'neutral'}
+                                  coloringStyle={selectedPatientId === item.id ? 'tonal' : 'text'}
+                                  className="!min-w-0 justify-start"
+                                  onClick={() => {
+                                    setSelection({
+                                      requestKey,
+                                      value: item.id,
+                                    })
+                                  }}
+                                >
+                                  {`${patientProfileFullName(item)} · ${formatPatientDateOfBirth(item.dateOfBirth, locale)}`}
+                                </Button>
                               ))}
-                            </Select>
+                              {canAddPatient && (
+                                <Button
+                                  color="primary"
+                                  coloringStyle="text"
+                                  className="!min-w-0 self-start"
+                                  isProcessing={updateStatus.isPending}
+                                  onClick={() => onStatus('confirmed', 'new')}
+                                >
+                                  {t('addPatientFromRequest')}
+                                </Button>
+                              )}
+                            </div>
                           </RequestAttribute>
                         )}
                       </>
@@ -253,11 +249,11 @@ export function RequestDetailDialog({
                 </div>
 
                 <div className="flex-col-4">
-                  {(request.kind !== 'chat' || request.status === 'confirmed') && (
+                  {(request.kind !== 'chat' || request.status === 'confirmed') && openChatHref.length > 0 && (
                     <NavigationListTile
-                      href={`/chat/${request.patient.id}?requestId=${request.id}`}
+                      href={openChatHref}
                       title={t('openChat')}
-                      description={patientProfileFullName(request.patient)}
+                      description={practicePatientLabel(request.patient, t)}
                       leading={<MessageSquare className="size-5 shrink-0" />}
                       onClick={onClose}
                     />
@@ -274,9 +270,11 @@ export function RequestDetailDialog({
                       </Button>
                       <Button
                         color="primary"
-                        disabled={selectedPatientId.length === 0}
                         isProcessing={updateStatus.isPending}
-                        onClick={() => onStatus('confirmed', selectedPatientId)}
+                        onClick={() => onStatus(
+                          'confirmed',
+                          selectedPatientId.length > 0 ? selectedPatientId : undefined
+                        )}
                       >
                         {t('acceptRequest')}
                       </Button>

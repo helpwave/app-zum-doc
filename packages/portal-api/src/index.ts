@@ -13,6 +13,8 @@ import type {
   PracticeRequest,
   SearchSpecialization,
   UpdateDoctorsOfficeInput,
+  IdentificationCodeDuration,
+  PatientIdentificationCode,
 } from "@app-zum-doc/core/api"
 
 type PortalDate = {
@@ -105,6 +107,13 @@ export function createPracticePatient(
   input: CreatePracticePatientInput,
 ): Promise<PracticePatient> {
   return callPortal(baseUrl, "createPracticePatient", [input])
+}
+
+export function createPatientIdentificationCode(
+  baseUrl: string,
+  input: { profileId: string, duration: IdentificationCodeDuration },
+): Promise<PatientIdentificationCode> {
+  return callPortal(baseUrl, "createPatientIdentificationCode", [input])
 }
 
 export function deletePracticePatient(baseUrl: string, profileId: string): Promise<void> {
