@@ -27,6 +27,18 @@ import { useAdministrationTranslation } from '@/i18n/useAdministrationTranslatio
 
 const identificationDurations: IdentificationCodeDuration[] = ['15min', '6h', '1day']
 
+function durationLabel(
+  duration: IdentificationCodeDuration
+): 'identificationDuration15min' | 'identificationDuration6h' | 'identificationDuration1day' {
+  if (duration === '6h') {
+    return 'identificationDuration6h'
+  }
+  if (duration === '1day') {
+    return 'identificationDuration1day'
+  }
+  return 'identificationDuration15min'
+}
+
 export function PatientDetailPanel({
   patient,
   locale,
@@ -224,17 +236,7 @@ export function PatientDetailPanel({
   )
 }
 
-function durationLabel(
-  duration: IdentificationCodeDuration
-): 'identificationDuration15min' | 'identificationDuration6h' | 'identificationDuration1day' {
-  if (duration === '6h') {
-    return 'identificationDuration6h'
-  }
-  if (duration === '1day') {
-    return 'identificationDuration1day'
-  }
-  return 'identificationDuration15min'
-}
+
 
 export function DeletePatientDialog({
   patient,
