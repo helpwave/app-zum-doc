@@ -1,18 +1,55 @@
-import type {
-  ChatMessage,
-  FailedApplication,
-  IncomingApplication,
-  MessageStorageProvider,
-  OutgoingApplication,
-  ReadRange,
-  StoredConversation,
+import {
+  MessageStorageError,
+  type ChatMessage,
+  type FailedApplication,
+  type IncomingApplication,
+  type MessageStorageProvider,
+  type OutgoingApplication,
+  type ReadRange,
+  type StoredConversation,
+  type StoredPendingRequest,
+  type StoredProfile,
 } from "@app-zum-doc/message-layer-security-core"
 import type { MessageTables } from "./tables"
 
-export function createMessageStorage(tables: MessageTables, localUserId: string): MessageStorageProvider {
+export function createMessageStorage(tables: MessageTables): MessageStorageProvider {
+  const requireUserId = async (): Promise<string> => {
+    const userId = await tables.getUserId()
+    if (userId === null || userId.length === 0) {
+      throw new MessageStorageError("user id is not set")
+    }
+    return userId
+  }
   return {
+    setUserId(userId: string) {
+      return tables.setUserId(userId)
+    },
+    getUserId() {
+      return tables.getUserId()
+    },
+    listProfiles() {
+      return tables.listProfiles()
+    },
+    putProfile(profile: StoredProfile) {
+      return tables.putProfile(profile)
+    },
+    getCursor() {
+      return tables.getCursor()
+    },
+    setCursor(cursor: string) {
+      return tables.setCursor(cursor)
+    },
+    getPendingRequest() {
+      return tables.getPendingRequest()
+    },
+    putPendingRequest(request: StoredPendingRequest) {
+      return tables.putPendingRequest(request)
+    },
+    deletePendingRequest() {
+      return tables.deletePendingRequest()
+    },
     async getLastMessages(groupId: string): Promise<ChatMessage[]> {
-      const messages = await tables.readLastMessages(groupId, localUserId)
+      const messages = await tables.readLastMessages(groupId, await requireUserId())
       return messages.map((message) => ({
         id: message.id,
         groupId,
@@ -32,7 +69,7 @@ export function createMessageStorage(tables: MessageTables, localUserId: string)
       }))
     },
     async getConversationSummaries(): Promise<StoredConversation[]> {
-      return tables.conversationSummaries(localUserId)
+      return tables.conversationSummaries(await requireUserId())
     },
     async getOutgoing(groupId?: string): Promise<OutgoingApplication[]> {
       const rows = await tables.pendingOutgoing(groupId)
@@ -83,14 +120,14 @@ export function createMessageStorage(tables: MessageTables, localUserId: string)
     getMissing(groupId: string) {
       return tables.missingMessages(groupId)
     },
-    unackedRange(groupId: string, userId: string) {
-      return tables.unackedRange(groupId, userId)
+    async unackedRange(groupId: string) {
+      return tables.unackedRange(groupId, await requireUserId())
     },
     rememberMembers(groupId: string, epoch: number, members: string[]) {
       return tables.rememberMembers(groupId, epoch, members)
     },
     async markRead(groupId: string): Promise<ReadRange | null> {
-      return tables.markRead(groupId, localUserId)
+      return tables.markRead(groupId, await requireUserId())
     },
   }
 }

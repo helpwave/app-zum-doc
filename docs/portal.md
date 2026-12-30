@@ -10,6 +10,8 @@ The practice needs one place that turns sealed patient traffic into requests, pa
 - The dashboard reads that state and updates request status, the office profile, and chat through one call API.
 - On startup the portal registers the practice name, address, and inbox public key in the [directory](directory.md).
 - It watches its mailbox on the [inbox server](inbox-server.md) and joins the [message relay](message-relay.md) as the practice endpoint.
+- On relay startup the portal registers one practice user and one practice device with its one-time grant file, fetches a practice credential for the MLS signer, then uses the user id as group owner and message sender and the device id for pull.
+- Before adding a patient, the portal verifies the patient KeyPackage chain to the baked-in root, the leaf MLS key, role `patient`, and the pairing user id.
 
 ## How it fits
 

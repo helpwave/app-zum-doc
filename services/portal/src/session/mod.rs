@@ -2,12 +2,11 @@ mod credentials;
 
 use std::collections::{HashMap, HashSet};
 
-use self::credentials::{practice_credential, PatientCredential, PRACTICE_ID};
+use self::credentials::{verify_patient_credential, verify_practice_credential, PRACTICE_ID};
 use openmls::prelude::tls_codec::Deserialize as TlsDeserialize;
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
-use sha2::{Digest, Sha256};
 use ee2e_message_relay::{decode_application, encode_acknowledgement, encode_note, encode_request, ApplicationMessage};
 use inbox_server::InboxEncryptedMessage;
 
@@ -61,7 +60,6 @@ pub struct PracticeSession {
     provider: OpenMlsRustCrypto,
     signer: SignatureKeyPair,
     credential: Vec<u8>,
-    portal_id: [u8; 16],
     #[allow(dead_code)]
     practice_id: String,
     inbox: InboxKeys,
@@ -70,25 +68,24 @@ pub struct PracticeSession {
 }
 
 impl PracticeSession {
-    pub fn open(practice_id: String, inbox: InboxKeys, signer: SignatureKeyPair) -> Result<Self, SessionError> {
+    pub fn open(
+        practice_id: String,
+        inbox: InboxKeys,
+        signer: SignatureKeyPair,
+        credential: Vec<u8>,
+    ) -> Result<Self, SessionError> {
         let provider = OpenMlsRustCrypto::default();
         signer.store(provider.storage()).map_err(fail)?;
-        let portal_id = hash16(signer.public());
-        let credential = practice_credential(signer.public(), &practice_id)?;
+        verify_practice_credential(&credential, signer.public())?;
         Ok(Self {
             provider,
             signer,
             credential,
-            portal_id,
             practice_id,
             inbox,
             seen: HashSet::new(),
             groups: HashMap::new(),
         })
-    }
-
-    pub fn portal_id(&self) -> [u8; 16] {
-        self.portal_id
     }
 
     pub fn inbox_public(&self) -> [u8; 32] {
@@ -105,7 +102,7 @@ impl PracticeSession {
 
     pub fn admit(
         &mut self,
-        device: [u8; 16],
+        user_id: [u8; 16],
         key_package: &[u8],
         group_id: [u8; 16],
     ) -> Result<Admitted, SessionError> {
@@ -116,17 +113,18 @@ impl PracticeSession {
         if kp.ciphersuite() != CIPHERSUITE {
             return Err(SessionError::new("key package ciphersuite must be 0x0003"));
         }
-        let member: PatientCredential =
-            serde_json::from_slice(kp.leaf_node().credential().serialized_content()).map_err(fail)?;
-        if member.role != "patient" || member.member.len() != 16 {
-            return Err(SessionError::new(
-                "key package credential must be a patient member",
-            ));
+        if kp.leaf_node().credential().credential_type() != CredentialType::X509 {
+            return Err(SessionError::new("key package credential must be an x509 patient credential"));
         }
-        let _device = device;
+        verify_patient_credential(
+            kp.leaf_node().credential().serialized_content(),
+            &user_id,
+            kp.leaf_node().signature_key().as_slice(),
+        )?;
         let config = MlsGroupCreateConfig::builder()
             .ciphersuite(CIPHERSUITE)
             .use_ratchet_tree_extension(true)
+            .capabilities(mls_capabilities())
             .build();
         let mut group = MlsGroup::new_with_group_id(
             &self.provider,
@@ -230,7 +228,7 @@ impl PracticeSession {
 
     fn leaf_credential(&self) -> CredentialWithKey {
         CredentialWithKey {
-            credential: BasicCredential::new(self.credential.clone()).into(),
+            credential: Credential::new(CredentialType::X509, self.credential.clone()),
             signature_key: self.signer.public().into(),
         }
     }
@@ -263,13 +261,118 @@ fn decrypt_application(
     }
 }
 
-fn hash16(bytes: &[u8]) -> [u8; 16] {
-    let digest = Sha256::digest(bytes);
-    let mut id = [0u8; 16];
-    id.copy_from_slice(&digest[..16]);
-    id
+fn mls_capabilities() -> Capabilities {
+    Capabilities::builder()
+        .credentials(vec![CredentialType::Basic, CredentialType::X509])
+        .build()
 }
 
 fn fail<E: std::fmt::Debug>(err: E) -> SessionError {
     SessionError::new(format!("{err:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openmls::prelude::tls_codec::Serialize as TlsSerialize;
+    use rcgen::{
+        CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose, SanType, SubjectPublicKeyInfo,
+    };
+    use time::{Duration, OffsetDateTime};
+
+    const CA_CERT: &str = include_str!("../../../../examples/certificates/relay-ca/ca.crt");
+    const CA_KEY: &str = include_str!("../../../../examples/certificates/relay-ca/ca.key");
+
+    fn issue_chain(role: &str, user_id: &[u8], mls_public_key: &[u8]) -> Vec<u8> {
+        let ca_der = ee2e_message_relay::pem_to_der(CA_CERT).unwrap();
+        let ca_key = KeyPair::from_pem(CA_KEY).unwrap();
+        let ca_params = CertificateParams::from_ca_cert_der(&ca_der.clone().into()).unwrap();
+        let issuer = ca_params.self_signed(&ca_key).unwrap();
+        let mut params = CertificateParams::default();
+        let now = OffsetDateTime::now_utc();
+        params.not_before = now;
+        params.not_after = now + Duration::days(90);
+        params.is_ca = IsCa::ExplicitNoCa;
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.distinguished_name.push(DnType::CommonName, hex_id(user_id));
+        let uri = format!("azd:{role}:{}", hex_id(user_id));
+        params.subject_alt_names.push(SanType::URI(uri.try_into().unwrap()));
+        let mut spki = vec![
+            0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+        ];
+        spki.extend_from_slice(mls_public_key);
+        let public_key = SubjectPublicKeyInfo::from_der(&spki).unwrap();
+        let leaf = params.signed_by(&public_key, &issuer, &ca_key).unwrap();
+        ee2e_message_relay::encode_x509_credential(leaf.der(), &ca_der)
+    }
+
+    fn hex_id(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn practice_session() -> PracticeSession {
+        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap();
+        let credential = issue_chain(ee2e_message_relay::ROLE_PRACTICE, &[4u8; 16], signer.public());
+        PracticeSession::open(
+            "doctors-office".to_string(),
+            crate::inbox_key::InboxKeys::for_tests(),
+            signer,
+            credential,
+        )
+        .unwrap()
+    }
+
+    fn patient_package(user_id: [u8; 16]) -> Vec<u8> {
+        let provider = OpenMlsRustCrypto::default();
+        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap();
+        signer.store(provider.storage()).unwrap();
+        let chain = issue_chain(ee2e_message_relay::ROLE_PATIENT, &user_id, signer.public());
+        let credential = CredentialWithKey {
+            credential: Credential::new(CredentialType::X509, chain),
+            signature_key: signer.public().into(),
+        };
+        KeyPackage::builder()
+            .leaf_node_capabilities(mls_capabilities())
+            .build(CIPHERSUITE, &provider, &signer, credential)
+            .unwrap()
+            .key_package()
+            .tls_serialize_detached()
+            .unwrap()
+    }
+
+    #[test]
+    fn admit_accepts_a_matching_patient_credential() {
+        let mut session = practice_session();
+        let user_id = [9u8; 16];
+        let admitted = session.admit(user_id, &patient_package(user_id), [3u8; 16]).unwrap();
+        assert_eq!(admitted.group, vec![3u8; 16]);
+    }
+
+    #[test]
+    fn admit_rejects_a_mismatched_user_id() {
+        let mut session = practice_session();
+        let package = patient_package([9u8; 16]);
+        let rejected = session.admit([8u8; 16], &package, [3u8; 16]);
+        assert!(rejected.is_err());
+    }
+
+    #[test]
+    fn admit_rejects_a_basic_credential() {
+        let mut session = practice_session();
+        let provider = OpenMlsRustCrypto::default();
+        let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).unwrap();
+        signer.store(provider.storage()).unwrap();
+        let credential = CredentialWithKey {
+            credential: BasicCredential::new(b"patient".to_vec()).into(),
+            signature_key: signer.public().into(),
+        };
+        let package = KeyPackage::builder()
+            .build(CIPHERSUITE, &provider, &signer, credential)
+            .unwrap()
+            .key_package()
+            .tls_serialize_detached()
+            .unwrap();
+        let rejected = session.admit([9u8; 16], &package, [3u8; 16]);
+        assert!(rejected.is_err());
+    }
 }

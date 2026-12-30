@@ -138,6 +138,28 @@ async function openAppDatabase(): Promise<AppDatabase> {
       acknowledged_until INTEGER NOT NULL,
       PRIMARY KEY (group_id, epoch)
     );
+    CREATE TABLE IF NOT EXISTS message_user (
+      id INTEGER PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS message_profiles (
+      group_id TEXT PRIMARY KEY NOT NULL,
+      practice TEXT NOT NULL,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      epoch INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS message_cursor (
+      id INTEGER PRIMARY KEY NOT NULL,
+      cursor TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS message_pending_request (
+      id INTEGER PRIMARY KEY NOT NULL,
+      practice_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      text TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS request_messages (
       group_id TEXT NOT NULL,
       sequence_number INTEGER NOT NULL,

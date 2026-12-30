@@ -37,7 +37,12 @@ describe("relay", () => {
       }), { status: 200 })
     }) as typeof fetch
 
+    const identity = {
+      userId: Uint8Array.from({ length: 16 }, () => 1),
+      deviceId: Uint8Array.from({ length: 16 }, () => 7),
+    }
     const relay = new PollingRelayProvider("127.0.0.1", 7405, 1)
+    relay.setIdentity(identity)
     await relay.start(Uint8Array.from({ length: 16 }, () => 7), (item) => {
       items.push(item.sequenceNumber)
     }, () => undefined)

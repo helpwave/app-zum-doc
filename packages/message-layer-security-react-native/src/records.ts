@@ -1,4 +1,4 @@
-import type { DataStore } from "@app-zum-doc/message-layer-security-core"
+import type { HighConfidentialityStore } from "@app-zum-doc/message-layer-security-core"
 import { decodeBase64, encodeBase64 } from "./bytes"
 
 export type RecordRows = {
@@ -17,7 +17,7 @@ function exclusive(): <T>(job: () => Promise<T>) => Promise<T> {
   }
 }
 
-export function createRecordDataStore(rows: RecordRows): DataStore {
+export function createRecordDataStore(rows: RecordRows): HighConfidentialityStore {
   const run = exclusive()
   return {
     get(key) {

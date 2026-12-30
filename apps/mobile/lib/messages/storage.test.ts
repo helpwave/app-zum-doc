@@ -1,4 +1,8 @@
-import type { IncomingApplication, MessageStorageProvider } from "@app-zum-doc/message-layer-security-core"
+import {
+  MessageStorageError,
+  type IncomingApplication,
+  type MessageStorageProvider,
+} from "@app-zum-doc/message-layer-security-core"
 import { createMessageStorage } from "./storage"
 import { createMemoryMessageTables } from "./tables"
 
@@ -50,8 +54,9 @@ function incomingRequest(sequenceNumber: number): IncomingApplication {
 describe("message storage", () => {
   let storage: MessageStorageProvider
 
-  beforeEach(() => {
-    storage = createMessageStorage(createMemoryMessageTables(), localUser)
+  beforeEach(async () => {
+    storage = createMessageStorage(createMemoryMessageTables())
+    await storage.setUserId(localUser)
   })
 
   it("stores incoming text messages", async () => {
@@ -128,5 +133,54 @@ describe("message storage", () => {
     expect(await storage.getLastProcessed(groupId)).toBe(1)
     expect(missing.sequences).toEqual([])
     expect(missing.failed).toEqual([])
+  })
+
+  it("throws when a read needs the user id and none is set", async () => {
+    storage = createMessageStorage(createMemoryMessageTables())
+    await storage.storeIncoming(incoming(1, "one"))
+
+    await expect(storage.getLastMessages(groupId)).rejects.toBeInstanceOf(MessageStorageError)
+    await expect(storage.getConversationSummaries()).rejects.toBeInstanceOf(MessageStorageError)
+    await expect(storage.markRead(groupId)).rejects.toBeInstanceOf(MessageStorageError)
+    await expect(storage.unackedRange(groupId)).rejects.toBeInstanceOf(MessageStorageError)
+  })
+
+  it("stores profiles, cursor, and the pending request", async () => {
+    await storage.putProfile({
+      group: groupId,
+      practice: "practice-1",
+      name: "Office",
+      address: "Main Street",
+      epoch: 2,
+    })
+    await storage.setCursor("12")
+    await storage.putPendingRequest({
+      practice: {
+        id: "practice-1",
+        name: "Office",
+        address: "Main Street",
+      },
+      text: "Please allow me to communicate.",
+    })
+
+    expect(await storage.listProfiles()).toEqual([{
+      group: groupId,
+      practice: "practice-1",
+      name: "Office",
+      address: "Main Street",
+      epoch: 2,
+    }])
+    expect(await storage.getCursor()).toBe("12")
+    expect(await storage.getPendingRequest()).toEqual({
+      practice: {
+        id: "practice-1",
+        name: "Office",
+        address: "Main Street",
+      },
+      text: "Please allow me to communicate.",
+    })
+
+    await storage.deletePendingRequest()
+    expect(await storage.getPendingRequest()).toBeNull()
   })
 })

@@ -1,11 +1,21 @@
 import { and, asc, desc, eq, gt, ne } from "drizzle-orm"
-import type { ChatMessage, ReadRange, StoredConversation } from "@app-zum-doc/message-layer-security-core"
+import type {
+  ChatMessage,
+  ReadRange,
+  StoredConversation,
+  StoredPendingRequest,
+  StoredProfile,
+} from "@app-zum-doc/message-layer-security-core"
 import { getDatabase } from "@/lib/database/client"
 import {
   acknowledgementMessages,
   groupAcknowledgements,
   groupMembers,
   memberAcknowledgements,
+  messageCursor,
+  messagePendingRequest,
+  messageProfiles,
+  messageUser,
   messagesMetadata,
   outgoingMessages,
   requestMessages,
@@ -740,4 +750,129 @@ function unreadMetadata(
     && row.sequenceNumber >= ack.acknowledgedFrom
     && row.sequenceNumber <= ack.acknowledgedUntil
   )
+}
+
+const messageUserRowId = 1
+
+export async function setMessageUserId(userId: string): Promise<void> {
+  const database = await getDatabase()
+  await database.insert(messageUser).values({
+    id: messageUserRowId,
+    userId,
+  }).onConflictDoUpdate({
+    target: messageUser.id,
+    set: { userId },
+  })
+}
+
+export async function getMessageUserId(): Promise<string | null> {
+  const database = await getDatabase()
+  const rows = await database
+    .select()
+    .from(messageUser)
+    .where(eq(messageUser.id, messageUserRowId))
+    .limit(1)
+  const userId = rows[0]?.userId
+  return userId === undefined || userId.length === 0 ? null : userId
+}
+
+const messageCursorRowId = 1
+const messagePendingRequestRowId = 1
+
+export async function listMessageProfiles(): Promise<StoredProfile[]> {
+  const database = await getDatabase()
+  const rows = await database.select().from(messageProfiles)
+  return rows.map((row) => ({
+    group: row.groupId,
+    practice: row.practice,
+    name: row.name,
+    address: row.address,
+    epoch: row.epoch,
+  }))
+}
+
+export async function putMessageProfile(profile: StoredProfile): Promise<void> {
+  const database = await getDatabase()
+  await database.insert(messageProfiles).values({
+    groupId: profile.group,
+    practice: profile.practice,
+    name: profile.name,
+    address: profile.address,
+    epoch: profile.epoch,
+  }).onConflictDoUpdate({
+    target: messageProfiles.groupId,
+    set: {
+      practice: profile.practice,
+      name: profile.name,
+      address: profile.address,
+      epoch: profile.epoch,
+    },
+  })
+}
+
+export async function getMessageCursor(): Promise<string | null> {
+  const database = await getDatabase()
+  const rows = await database
+    .select()
+    .from(messageCursor)
+    .where(eq(messageCursor.id, messageCursorRowId))
+    .limit(1)
+  const cursor = rows[0]?.cursor
+  return cursor === undefined || cursor.length === 0 ? null : cursor
+}
+
+export async function setMessageCursor(cursor: string): Promise<void> {
+  const database = await getDatabase()
+  await database.insert(messageCursor).values({
+    id: messageCursorRowId,
+    cursor,
+  }).onConflictDoUpdate({
+    target: messageCursor.id,
+    set: { cursor },
+  })
+}
+
+export async function getMessagePendingRequest(): Promise<StoredPendingRequest | null> {
+  const database = await getDatabase()
+  const rows = await database
+    .select()
+    .from(messagePendingRequest)
+    .where(eq(messagePendingRequest.id, messagePendingRequestRowId))
+    .limit(1)
+  const row = rows[0]
+  if (row === undefined) {
+    return null
+  }
+  return {
+    practice: {
+      id: row.practiceId,
+      name: row.name,
+      address: row.address,
+    },
+    text: row.text,
+  }
+}
+
+export async function putMessagePendingRequest(request: StoredPendingRequest): Promise<void> {
+  const database = await getDatabase()
+  await database.insert(messagePendingRequest).values({
+    id: messagePendingRequestRowId,
+    practiceId: request.practice.id,
+    name: request.practice.name,
+    address: request.practice.address,
+    text: request.text,
+  }).onConflictDoUpdate({
+    target: messagePendingRequest.id,
+    set: {
+      practiceId: request.practice.id,
+      name: request.practice.name,
+      address: request.practice.address,
+      text: request.text,
+    },
+  })
+}
+
+export async function deleteMessagePendingRequest(): Promise<void> {
+  const database = await getDatabase()
+  await database.delete(messagePendingRequest).where(eq(messagePendingRequest.id, messagePendingRequestRowId))
 }

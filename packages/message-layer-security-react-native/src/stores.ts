@@ -1,4 +1,4 @@
-import type { DataStore, OfficeStores, StorageProvider } from "@app-zum-doc/message-layer-security-core"
+import type { HighConfidentialityStore, StorageProvider } from "@app-zum-doc/message-layer-security-core"
 
 export type RecordRows = {
   get(key: string): Promise<string | null>
@@ -7,7 +7,7 @@ export type RecordRows = {
   list(prefix: string): Promise<string[]>
 }
 
-export function createRecordDataStore(rows: RecordRows): DataStore {
+export function createRecordDataStore(rows: RecordRows): HighConfidentialityStore {
   return {
     async get(key) {
       const value = await rows.get(key)
@@ -22,13 +22,6 @@ export function createRecordDataStore(rows: RecordRows): DataStore {
     async list(prefix) {
       return rows.list(prefix)
     },
-  }
-}
-
-export function createPlatformStores(data: DataStore): OfficeStores {
-  return {
-    data,
-    secrets: data,
   }
 }
 

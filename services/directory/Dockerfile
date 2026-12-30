@@ -6,6 +6,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY migrations ./migrations
+COPY root.crt ./
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim

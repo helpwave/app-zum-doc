@@ -95,11 +95,75 @@ export async function pullMessages(host: string, port: number, device: string, a
   }))
 }
 
+export async function registerUser(
+  host: string,
+  port: number,
+  userPublicKey: Uint8Array,
+  devicePublicKey: Uint8Array,
+): Promise<{ userId: Uint8Array, deviceId: Uint8Array } | "conflict"> {
+  const response = await fetch(`http://${host}:${port}/users`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      userPublicKey: encodeBase64(userPublicKey),
+      devicePublicKey: encodeBase64(devicePublicKey),
+    }),
+  })
+  if (response.status === 409) {
+    return "conflict"
+  }
+  if (!response.ok) {
+    throw new Error("the relay did not register the user")
+  }
+  const body = await response.json() as { userId?: string, deviceId?: string }
+  if (body.userId === undefined || body.deviceId === undefined) {
+    throw new Error("the relay did not register the user")
+  }
+  return {
+    userId: fromHex(body.userId),
+    deviceId: fromHex(body.deviceId),
+  }
+}
+
+export async function deviceKnown(host: string, port: number, deviceId: Uint8Array): Promise<boolean> {
+  const response = await fetch(`http://${host}:${port}/devices/${hex(deviceId)}/messages?after=0`)
+  return response.ok
+}
+
+export async function issueCredential(
+  host: string,
+  port: number,
+  userId: Uint8Array,
+  mlsPublicKey: Uint8Array,
+  userSignature: Uint8Array,
+): Promise<{ leaf: Uint8Array, ca: Uint8Array }> {
+  const response = await fetch(`http://${host}:${port}/credentials`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      userId: hex(userId),
+      mlsPublicKey: encodeBase64(mlsPublicKey),
+      userSignature: encodeBase64(userSignature),
+    }),
+  })
+  if (!response.ok) {
+    throw new Error("the relay did not issue a credential")
+  }
+  const body = await response.json() as { leaf?: string, ca?: string }
+  if (body.leaf === undefined || body.ca === undefined) {
+    throw new Error("the relay did not issue a credential")
+  }
+  return {
+    leaf: decodeBase64(body.leaf),
+    ca: decodeBase64(body.ca),
+  }
+}
+
 export function hex(value: Uint8Array): string {
   return [...value].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
-function fromHex(value: string): Uint8Array {
+export function fromHex(value: string): Uint8Array {
   const out = new Uint8Array(value.length / 2)
   for (let index = 0; index < out.length; index += 1) {
     out[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16)
@@ -115,7 +179,7 @@ export function encodeBase64(value: Uint8Array): string {
   return btoa(text)
 }
 
-function decodeBase64(value: string): Uint8Array {
+export function decodeBase64(value: string): Uint8Array {
   const text = atob(value)
   const bytes = new Uint8Array(text.length)
   for (let index = 0; index < text.length; index += 1) {

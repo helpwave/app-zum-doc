@@ -142,12 +142,29 @@ services:
       RELAY_ADDR: 0.0.0.0:7400
       RELAY_HTTP_ADDR: 0.0.0.0:7405
       DATABASE_URL: postgres://ee2e_message_relay:ee2e_message_relay@ee2e-message-relay-postgres:5432/ee2e_message_relay
+      RELAY_CA_CERT_PATH: /var/lib/relay/ca.crt
+      RELAY_CA_KEY_PATH: /var/lib/relay/ca.key
+    volumes:
+      - ./examples/certificates/relay-ca:/var/lib/relay
     ports:
       - "7400:7400"
       - "7405:7405"
     depends_on:
       ee2e-message-relay-postgres:
         condition: service_healthy
+      relay-seed:
+        condition: service_completed_successfully
+
+  relay-seed:
+    build:
+      context: .
+      dockerfile: examples/relay-seed/Dockerfile
+    environment:
+      DATABASE_URL: postgres://ee2e_message_relay:ee2e_message_relay@ee2e-message-relay-postgres:5432/ee2e_message_relay
+    depends_on:
+      ee2e-message-relay-postgres:
+        condition: service_healthy
+    restart: "no"
 
   directory:
     build:

@@ -1,7 +1,6 @@
 import { inboxEncryptedMessageToJson, inboxMessageCrypto } from "@app-zum-doc/inbox-react-native"
 import {
   createMessageManager,
-  createPlatformStores,
   loadPatientMls,
   SocketRelayProvider,
   type MessageManager,
@@ -20,42 +19,12 @@ const communicationRequestText = "Please allow me to communicate. This request i
 
 let managerPromise: Promise<MessageManager> | null = null
 
-function hex(value: Uint8Array): string {
-  return [...value].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-function randomBytes(size: number): Uint8Array {
-  const bytes = new Uint8Array(size)
-  crypto.getRandomValues(bytes)
-  return bytes
-}
-
 async function openManager(): Promise<MessageManager> {
   await loadPatientMls()
-  const stores = createPlatformStores(createDataStore())
-  const stored = await stores.secrets.get("device")
-  let device = randomBytes(16)
-  let member = randomBytes(16)
-  if (stored !== null) {
-    const secret = JSON.parse(new TextDecoder().decode(stored), (_key, item: unknown) => {
-      if (Array.isArray(item) && item.every((byte) => typeof byte === "number")) {
-        return Uint8Array.from(item)
-      }
-      return item
-    }) as { device?: Uint8Array, member?: Uint8Array }
-    if (secret.device !== undefined) {
-      device = secret.device
-    }
-    if (secret.member !== undefined) {
-      member = secret.member
-    }
-  }
   const manager = createMessageManager(
-    device,
-    member,
-    createSqliteMessageStorage(hex(device)),
+    createSqliteMessageStorage(),
     new SocketRelayProvider(relayHost, relayHttpPort),
-    stores,
+    createDataStore(),
   )
   await manager.restore()
   await manager.start()
@@ -98,6 +67,7 @@ export async function requestCommunicationPermission(
   }
   const keyPackage = await manager.prepareCommunicationRequest(target, communicationRequestText)
   const plain = communicationRequest(
+    manager.userId(),
     manager.deviceId(),
     keyPackage,
     communicationRequestText,
@@ -120,6 +90,7 @@ export async function requestCommunicationPermission(
 }
 
 function communicationRequest(
+  userId: Uint8Array,
   device: Uint8Array,
   keyPackage: Uint8Array,
   text: string,
@@ -131,6 +102,7 @@ function communicationRequest(
     t: "pair",
     id: encodeBase64(id),
     ts: Math.floor(Date.now() / 1000),
+    userId: encodeBase64(userId),
     device: encodeBase64(device),
     kp: encodeBase64(keyPackage),
     text,

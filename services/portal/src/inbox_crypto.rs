@@ -43,6 +43,7 @@ pub struct PairRequest {
     pub t: String,
     pub id: Vec<u8>,
     pub ts: u64,
+    pub user_id: Vec<u8>,
     pub device: Vec<u8>,
     pub kp: Vec<u8>,
     pub text: String,
@@ -88,12 +89,13 @@ pub fn open_pair_request(secret: &[u8; 32], public_key: &[u8; 32], message: &Inb
         t: body.t,
         id: STANDARD.decode(body.id.trim()).map_err(|_| "sealed request is invalid".to_string())?,
         ts: body.ts,
+        user_id: STANDARD.decode(body.user_id.trim()).map_err(|_| "sealed request is invalid".to_string())?,
         device: STANDARD.decode(body.device.trim()).map_err(|_| "sealed request is invalid".to_string())?,
         kp: STANDARD.decode(body.kp.trim()).map_err(|_| "sealed request is invalid".to_string())?,
         text: body.text,
         identification: identification_from_body(body.identification),
     };
-    if request.t != "pair" || request.id.len() != 16 || request.device.len() != 16 {
+    if request.t != "pair" || request.id.len() != 16 || request.user_id.len() != 16 || request.device.len() != 16 {
         return Err("sealed request is invalid".to_string());
     }
     if request.kp.is_empty() || request.kp.len() > 262_144 {
@@ -111,6 +113,8 @@ struct PairBody {
     t: String,
     id: String,
     ts: u64,
+    #[serde(rename = "userId")]
+    user_id: String,
     device: String,
     kp: String,
     text: String,

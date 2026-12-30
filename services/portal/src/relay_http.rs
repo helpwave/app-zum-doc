@@ -41,6 +41,83 @@ impl RelayHttp {
         }
     }
 
+    pub async fn register_user(
+        &self,
+        user_public_key: &[u8],
+        device_public_key: &[u8],
+        grant: Option<&serde_json::Value>,
+    ) -> Result<([u8; 16], [u8; 16]), String> {
+        let mut body = json!({
+            "userPublicKey": STANDARD.encode(user_public_key),
+            "devicePublicKey": STANDARD.encode(device_public_key),
+        });
+        if let Some(grant) = grant {
+            body["grant"] = grant.clone();
+        }
+        let response = self
+            .client
+            .post(format!("{}/users", self.base))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| err.to_string())?;
+        if response.status().as_u16() == 409 {
+            return Err("conflict".to_string());
+        }
+        if !response.status().is_success() {
+            return Err(format!("relay returned {}", response.status()));
+        }
+        let body: RegisteredUser = response.json().await.map_err(|err| err.to_string())?;
+        let user_id = decode_hex(&body.user_id).ok_or_else(|| "relay user id is invalid".to_string())?;
+        let device_id = decode_hex(&body.device_id).ok_or_else(|| "relay device id is invalid".to_string())?;
+        Ok((
+            user_id.try_into().map_err(|_| "relay user id is invalid".to_string())?,
+            device_id.try_into().map_err(|_| "relay device id is invalid".to_string())?,
+        ))
+    }
+
+    pub async fn issue_credential(
+        &self,
+        user_id: &[u8],
+        mls_public_key: &[u8],
+        user_signature: &[u8],
+    ) -> Result<Vec<u8>, String> {
+        let response = self
+            .client
+            .post(format!("{}/credentials", self.base))
+            .json(&json!({
+                "userId": hex_key(user_id),
+                "mlsPublicKey": STANDARD.encode(mls_public_key),
+                "userSignature": STANDARD.encode(user_signature),
+            }))
+            .send()
+            .await
+            .map_err(|err| err.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("relay returned {}", response.status()));
+        }
+        let body: IssuedBody = response.json().await.map_err(|err| err.to_string())?;
+        let leaf = STANDARD.decode(body.leaf.trim()).map_err(|err| err.to_string())?;
+        let ca = STANDARD.decode(body.ca.trim()).map_err(|err| err.to_string())?;
+        Ok(ee2e_message_relay::encode_x509_credential(&leaf, &ca))
+    }
+
+    pub async fn device_known(&self, device: &[u8]) -> Result<bool, String> {
+        let response = self
+            .client
+            .get(format!("{}/devices/{}/messages?after=0", self.base, hex_key(device)))
+            .send()
+            .await
+            .map_err(|err| err.to_string())?;
+        if response.status().as_u16() == 404 {
+            return Ok(false);
+        }
+        if !response.status().is_success() {
+            return Err(format!("relay returned {}", response.status()));
+        }
+        Ok(true)
+    }
+
     pub async fn create_group(&self, epoch: u64, owner: &[u8]) -> Result<Vec<u8>, String> {
         let response = self
             .client
@@ -78,9 +155,10 @@ impl RelayHttp {
             .client
             .post(format!("{}/groups/{}/welcomes", self.base, hex_key(group)))
             .json(&json!({
-                "device": hex_key(device),
                 "epoch": epoch,
-                "welcome": STANDARD.encode(welcome),
+                "welcomes": {
+                    hex_key(device): STANDARD.encode(welcome),
+                },
             }))
             .send()
             .await
@@ -88,12 +166,22 @@ impl RelayHttp {
         accepted(response).await
     }
 
-    pub async fn post_message(&self, group: &[u8], sender: &[u8], epoch: u64, message: &[u8]) -> Result<PostedMessage, String> {
+    pub async fn post_message(
+        &self,
+        group: &[u8],
+        identity: &crate::relay_identity::RelayIdentity,
+        epoch: u64,
+        message: &[u8],
+    ) -> Result<PostedMessage, String> {
+        let (user_signature, device_signature) = identity.sign_message(group, epoch, message);
         let response = self
             .client
             .post(format!("{}/groups/{}/message", self.base, hex_key(group)))
             .json(&json!({
-                "sender": hex_key(sender),
+                "userId": hex_key(&identity.user_id),
+                "deviceId": hex_key(&identity.device_id),
+                "userSignature": STANDARD.encode(user_signature),
+                "deviceSignature": STANDARD.encode(device_signature),
                 "epoch": epoch,
                 "message": STANDARD.encode(message),
             }))
@@ -107,7 +195,7 @@ impl RelayHttp {
         Ok(PostedMessage {
             sequence_number: body.sequence_number,
             epoch: body.epoch,
-            sender: decode_hex(&body.sender).unwrap_or_else(|| sender.to_vec()),
+            sender: decode_hex(&body.sender).unwrap_or_else(|| identity.user_id.to_vec()),
             server_received_at: body.server_received_at,
         })
     }
@@ -144,6 +232,13 @@ impl RelayHttp {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisteredUser {
+    user_id: String,
+    device_id: String,
+}
+
+#[derive(Deserialize)]
 struct CreatedGroup {
     id: String,
 }
@@ -163,6 +258,12 @@ struct MessageItem {
     sender: String,
     server_received_at: i64,
     message: String,
+}
+
+#[derive(Deserialize)]
+struct IssuedBody {
+    leaf: String,
+    ca: String,
 }
 
 #[derive(Deserialize)]

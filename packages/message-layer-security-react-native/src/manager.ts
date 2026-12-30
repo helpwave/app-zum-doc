@@ -2,11 +2,13 @@ import type {
   ChatMessage,
   ConversationSummary,
   GroupSummary,
+  HighConfidentialityStore,
   MessageStorageProvider,
   OfficePractice,
-  OfficeStores,
   RelayItemMeta,
   RelayProvider,
+  StoredPendingRequest,
+  StoredProfile,
   Welcome,
 } from "@app-zum-doc/message-layer-security-core"
 import { mlsCall } from "./mls"
@@ -112,7 +114,7 @@ export class MessageManager {
     private readonly id: number,
     private readonly storage: MessageStorageProvider,
     private readonly relay: RelayProvider,
-    private readonly stores: OfficeStores,
+    private readonly secrets: HighConfidentialityStore,
   ) {
     this.relay.onClose(() => {
       void this.enqueue(async () => {
@@ -125,7 +127,26 @@ export class MessageManager {
 
   async restore(): Promise<void> {
     await this.enqueue(async () => {
-      await this.run("restore")
+      const result = await this.run("restore") as {
+        identity?: {
+          userId?: number[]
+          deviceId?: number[]
+        }
+      }
+      const identity = result.identity
+      if (
+        identity?.userId === undefined
+        || identity.deviceId === undefined
+      ) {
+        throw new Error("relay identity is missing")
+      }
+      const restored = {
+        userId: Uint8Array.from(identity.userId),
+        deviceId: Uint8Array.from(identity.deviceId),
+      }
+      this.relay.setIdentity(restored)
+      this.setDevice(restored.deviceId)
+      this.setUser(restored.userId)
     })
   }
 
@@ -279,10 +300,19 @@ export class MessageManager {
     return this.device
   }
 
+  userId(): Uint8Array {
+    return this.user
+  }
+
   private device = new Uint8Array()
+  private user = new Uint8Array()
 
   setDevice(device: Uint8Array): void {
     this.device = copyBytes(device)
+  }
+
+  setUser(user: Uint8Array): void {
+    this.user = copyBytes(user)
   }
 
   private async notify(groupIds: string[]): Promise<void> {
@@ -351,29 +381,44 @@ export class MessageManager {
     if (name === "now") {
       return Date.now()
     }
-    if (name === "data.get") {
-      return bytesOrNull(await this.stores.data.get(String(args.key)))
-    }
-    if (name === "data.put") {
-      await this.stores.data.put(String(args.key), asBytes(args.value))
-      return null
-    }
-    if (name === "data.delete") {
-      await this.stores.data.delete(String(args.key))
-      return null
-    }
-    if (name === "data.list") {
-      return this.stores.data.list(String(args.prefix))
-    }
     if (name === "secrets.get") {
-      return bytesOrNull(await this.stores.secrets.get(String(args.key)))
+      return bytesOrNull(await this.secrets.get(String(args.key)))
     }
     if (name === "secrets.put") {
-      await this.stores.secrets.put(String(args.key), asBytes(args.value))
+      await this.secrets.put(String(args.key), asBytes(args.value))
       return null
     }
     if (name === "secrets.list") {
-      return this.stores.secrets.list(String(args.prefix))
+      return this.secrets.list(String(args.prefix))
+    }
+    if (name === "storage.setUserId") {
+      await this.storage.setUserId(String(args.userId))
+      return null
+    }
+    if (name === "storage.listProfiles") {
+      return this.storage.listProfiles()
+    }
+    if (name === "storage.putProfile") {
+      await this.storage.putProfile(profileOf(args))
+      return null
+    }
+    if (name === "storage.getCursor") {
+      return this.storage.getCursor()
+    }
+    if (name === "storage.setCursor") {
+      await this.storage.setCursor(String(args.cursor))
+      return null
+    }
+    if (name === "storage.getPendingRequest") {
+      return this.storage.getPendingRequest()
+    }
+    if (name === "storage.putPendingRequest") {
+      await this.storage.putPendingRequest(pendingRequestOf(args))
+      return null
+    }
+    if (name === "storage.deletePendingRequest") {
+      await this.storage.deletePendingRequest()
+      return null
     }
     if (name === "storage.getLastMessages") {
       return this.storage.getLastMessages(String(args.groupId))
@@ -414,11 +459,35 @@ export class MessageManager {
       return this.storage.getMissing(String(args.groupId))
     }
     if (name === "storage.unackedRange") {
-      return this.storage.unackedRange(String(args.groupId), String(args.localUserId))
+      return this.storage.unackedRange(String(args.groupId))
     }
     if (name === "storage.rememberMembers") {
       await this.storage.rememberMembers(String(args.groupId), Number(args.epoch), args.members as string[])
       return null
+    }
+    if (name === "relay.deviceKnown") {
+      return this.relay.deviceKnown(asBytes(args.deviceId))
+    }
+    if (name === "relay.registerUser") {
+      const registered = await this.relay.registerUser(asBytes(args.userPublicKey), asBytes(args.devicePublicKey))
+      if (registered === "conflict") {
+        return { conflict: true }
+      }
+      return {
+        userId: Array.from(registered.userId),
+        deviceId: Array.from(registered.deviceId),
+      }
+    }
+    if (name === "relay.issueCredential") {
+      const issued = await this.relay.issueCredential(
+        asBytes(args.userId),
+        asBytes(args.mlsPublicKey),
+        asBytes(args.userSignature),
+      )
+      return {
+        leaf: Array.from(issued.leaf),
+        ca: Array.from(issued.ca),
+      }
     }
     if (name === "relay.start") {
       const device = asBytes(args.device)
@@ -435,7 +504,13 @@ export class MessageManager {
       return null
     }
     if (name === "relay.send") {
-      return this.relay.send(asBytes(args.group), Number(args.epoch), asBytes(args.message))
+      return this.relay.send(
+        asBytes(args.group),
+        Number(args.epoch),
+        asBytes(args.message),
+        asBytes(args.userSignature),
+        asBytes(args.deviceSignature),
+      )
     }
     if (name === "relay.pull") {
       return this.relay.pull(String(args.after))
@@ -452,24 +527,42 @@ export class MessageManager {
 }
 
 export function createMessageManager(
-  device: Uint8Array,
-  member: Uint8Array,
   storage: MessageStorageProvider,
   relay: RelayProvider,
-  stores: OfficeStores,
+  secrets: HighConfidentialityStore,
 ): MessageManager {
   const created = managerCall({
     action: "create",
-    device: Array.from(device),
-    member: Array.from(member),
   })
   if (created.kind === "error") {
     throw new Error(created.error ?? "could not create the message manager")
   }
   const id = Number((created.result as { id?: number } | undefined)?.id ?? created.id ?? 0)
-  const manager = new MessageManager(id, storage, relay, stores)
-  manager.setDevice(device)
-  return manager
+  return new MessageManager(id, storage, relay, secrets)
+}
+
+function profileOf(args: Record<string, unknown>): StoredProfile {
+  return {
+    group: String(args.group ?? ""),
+    practice: String(args.practice ?? ""),
+    name: String(args.name ?? ""),
+    address: String(args.address ?? ""),
+    epoch: Number(args.epoch ?? 0),
+  }
+}
+
+function pendingRequestOf(args: Record<string, unknown>): StoredPendingRequest {
+  const practice = args.practice !== null && typeof args.practice === "object"
+    ? args.practice as Record<string, unknown>
+    : {}
+  return {
+    practice: {
+      id: String(practice.id ?? ""),
+      name: String(practice.name ?? ""),
+      address: String(practice.address ?? ""),
+    },
+    text: String(args.text ?? ""),
+  }
 }
 
 function managerCall(request: Record<string, unknown>): ManagerStep {

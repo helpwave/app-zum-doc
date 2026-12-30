@@ -134,8 +134,26 @@ impl RelayClient {
         .await
     }
 
-    pub async fn send_message(&self, group: Vec<u8>, epoch: u64, msg: Vec<u8>) -> io::Result<()> {
-        self.request(Frame::Message { group, epoch, msg }).await
+    pub async fn send_message(
+        &self,
+        group: Vec<u8>,
+        epoch: u64,
+        user_id: Vec<u8>,
+        device_id: Vec<u8>,
+        user_signature: Vec<u8>,
+        device_signature: Vec<u8>,
+        msg: Vec<u8>,
+    ) -> io::Result<()> {
+        self.request(Frame::Message {
+            group,
+            epoch,
+            user_id,
+            device_id,
+            user_signature,
+            device_signature,
+            msg,
+        })
+        .await
     }
 
     async fn request(&self, frame: Frame) -> io::Result<()> {

@@ -12,7 +12,8 @@ type MlsResponse = {
 
 type DeviceRecord = {
   device: Uint8Array
-  member: Uint8Array
+  userId: Uint8Array
+  credential: Uint8Array
   keyPackage: Uint8Array
   mls?: Uint8Array
 }
@@ -24,7 +25,8 @@ type GroupRecord = {
 
 export class DeviceSession {
   private device = randomBytes(16)
-  private member = randomBytes(16)
+  private userId = randomBytes(16)
+  private credential = new Uint8Array()
   private snapshot = new Uint8Array()
   private packageBytes = new Uint8Array()
   private groups = new Set<string>()
@@ -47,12 +49,22 @@ export class DeviceSession {
   }
 
   memberId(): Uint8Array {
-    return this.member
+    return this.userId
+  }
+
+  setCredential(userId: Uint8Array, credential: Uint8Array): void {
+    this.userId = bytes(userId)
+    this.credential = bytes(credential)
   }
 
   keyPackage(): Uint8Array {
     if (this.packageBytes.length === 0) {
-      const created = this.call({ op: "create", device: this.device, member: this.member })
+      const created = this.call({
+        op: "create",
+        device: this.device,
+        userId: this.userId,
+        credential: this.credential,
+      })
       this.snapshot = bytes(created.snapshot)
       this.packageBytes = bytes(created.key_package)
     }
@@ -113,7 +125,8 @@ export class DeviceSession {
 
   importDevice(secret: DeviceRecord): void {
     this.device = bytes(secret.device)
-    this.member = bytes(secret.member)
+    this.userId = bytes(secret.userId)
+    this.credential = bytes(secret.credential)
     this.packageBytes = bytes(secret.keyPackage)
     this.snapshot = bytes(secret.mls ?? new Uint8Array())
     this.groups = groupsOfSnapshot(this.snapshot)

@@ -38,6 +38,78 @@ async fn handle(mut socket: TcpStream, runtime: Runtime) -> io::Result<()> {
     if request.method == "GET" && request.path == "/health" {
         return write_json(&mut socket, 200, &json!({ "ok": true })).await;
     }
+    if request.method == "POST" && request.path == "/users" {
+        let body = read_body(&mut socket, request.length).await?;
+        let parsed: RegisterUser = match serde_json::from_slice(&body) {
+            Ok(parsed) => parsed,
+            Err(_) => return write_error(&mut socket, 400, "malformed").await,
+        };
+        let user_public_key = match STANDARD.decode(parsed.user_public_key.trim()) {
+            Ok(key) => key,
+            Err(_) => return write_error(&mut socket, 400, "malformed").await,
+        };
+        let device_public_key = match STANDARD.decode(parsed.device_public_key.trim()) {
+            Ok(key) => key,
+            Err(_) => return write_error(&mut socket, 400, "malformed").await,
+        };
+        let grant = match parsed.grant {
+            Some(grant) => {
+                let id = match decode_hex(&grant.id) {
+                    Some(id) => id,
+                    None => return write_error(&mut socket, 400, "malformed").await,
+                };
+                let signature = match STANDARD.decode(grant.signature.trim()) {
+                    Ok(signature) => signature,
+                    Err(_) => return write_error(&mut socket, 400, "malformed").await,
+                };
+                Some((id, grant.expires_at, signature))
+            }
+            None => None,
+        };
+        return match runtime.register_user(user_public_key, device_public_key, grant).await {
+            Ok(identity) => write_json(
+                &mut socket,
+                200,
+                &json!({
+                    "userId": encode_hex(&identity.user_id),
+                    "deviceId": encode_hex(&identity.device_id),
+                }),
+            )
+            .await,
+            Err(code) => write_error(&mut socket, status_of(code), code).await,
+        };
+    }
+    if request.method == "POST" && request.path == "/credentials" {
+        let body = read_body(&mut socket, request.length).await?;
+        let parsed: CredentialRequest = match serde_json::from_slice(&body) {
+            Ok(parsed) => parsed,
+            Err(_) => return write_error(&mut socket, 400, "malformed").await,
+        };
+        let user_id = match decode_hex(&parsed.user_id) {
+            Some(user_id) => user_id,
+            None => return write_error(&mut socket, 400, "malformed").await,
+        };
+        let mls_public_key = match STANDARD.decode(parsed.mls_public_key.trim()) {
+            Ok(key) => key,
+            Err(_) => return write_error(&mut socket, 400, "malformed").await,
+        };
+        let user_signature = match STANDARD.decode(parsed.user_signature.trim()) {
+            Ok(signature) => signature,
+            Err(_) => return write_error(&mut socket, 400, "malformed").await,
+        };
+        return match runtime.issue_credential(user_id, mls_public_key, user_signature).await {
+            Ok((leaf, ca)) => write_json(
+                &mut socket,
+                200,
+                &json!({
+                    "leaf": STANDARD.encode(leaf),
+                    "ca": STANDARD.encode(ca),
+                }),
+            )
+            .await,
+            Err(code) => write_error(&mut socket, status_of(code), code).await,
+        };
+    }
     if request.method == "POST" && request.path == "/groups" {
         let body = read_body(&mut socket, request.length).await?;
         let parsed: CreateGroup = match serde_json::from_slice(&body) {
@@ -90,18 +162,23 @@ async fn handle(mut socket: TcpStream, runtime: Runtime) -> io::Result<()> {
                 Some(group) => group,
                 None => return write_error(&mut socket, 400, "malformed").await,
             };
-            let device = match decode_hex(&parsed.device) {
-                Some(device) => device,
-                None => return write_error(&mut socket, 400, "malformed").await,
-            };
-            let welcome = match STANDARD.decode(parsed.welcome.trim()) {
-                Ok(welcome) => welcome,
-                Err(_) => return write_error(&mut socket, 400, "malformed").await,
-            };
-            return match runtime.submit_welcome(device, group, parsed.epoch, welcome).await {
-                Ok(()) => write_json(&mut socket, 200, &json!({ "ok": true })).await,
-                Err(code) => write_error(&mut socket, status_of(code), code).await,
-            };
+            if parsed.welcomes.is_empty() {
+                return write_error(&mut socket, 400, "malformed").await;
+            }
+            for (device_id, welcome_text) in parsed.welcomes {
+                let device = match decode_hex(&device_id) {
+                    Some(device) => device,
+                    None => return write_error(&mut socket, 400, "malformed").await,
+                };
+                let welcome = match STANDARD.decode(welcome_text.trim()) {
+                    Ok(welcome) => welcome,
+                    Err(_) => return write_error(&mut socket, 400, "malformed").await,
+                };
+                if let Err(code) = runtime.submit_welcome(device, group.clone(), parsed.epoch, welcome).await {
+                    return write_error(&mut socket, status_of(code), code).await;
+                }
+            }
+            return write_json(&mut socket, 200, &json!({ "ok": true })).await;
         }
         if let Some(group_id) = request.path.strip_prefix("/groups/").and_then(|rest| rest.strip_suffix("/message")) {
             let body = read_body(&mut socket, request.length).await?;
@@ -113,15 +190,30 @@ async fn handle(mut socket: TcpStream, runtime: Runtime) -> io::Result<()> {
                 Some(group) => group,
                 None => return write_error(&mut socket, 400, "malformed").await,
             };
-            let sender = match decode_hex(&parsed.sender) {
-                Some(sender) => sender,
+            let user_id = match decode_hex(&parsed.user_id) {
+                Some(user_id) => user_id,
                 None => return write_error(&mut socket, 400, "malformed").await,
+            };
+            let device_id = match decode_hex(&parsed.device_id) {
+                Some(device_id) => device_id,
+                None => return write_error(&mut socket, 400, "malformed").await,
+            };
+            let user_signature = match STANDARD.decode(parsed.user_signature.trim()) {
+                Ok(signature) => signature,
+                Err(_) => return write_error(&mut socket, 400, "malformed").await,
+            };
+            let device_signature = match STANDARD.decode(parsed.device_signature.trim()) {
+                Ok(signature) => signature,
+                Err(_) => return write_error(&mut socket, 400, "malformed").await,
             };
             let message = match STANDARD.decode(parsed.message.trim()) {
                 Ok(message) => message,
                 Err(_) => return write_error(&mut socket, 400, "malformed").await,
             };
-            return match runtime.post_message(sender, group, parsed.epoch, message).await {
+            return match runtime
+                .post_message(user_id, device_id, user_signature, device_signature, group, parsed.epoch, message)
+                .await
+            {
                 Ok(stored) => write_json(
                     &mut socket,
                     200,
@@ -307,6 +399,30 @@ fn message_items(messages: &[StoredMessage]) -> Vec<Value> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterUser {
+    user_public_key: String,
+    device_public_key: String,
+    grant: Option<GrantToken>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GrantToken {
+    id: String,
+    expires_at: u64,
+    signature: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CredentialRequest {
+    user_id: String,
+    mls_public_key: String,
+    user_signature: String,
+}
+
+#[derive(Deserialize)]
 struct CreateGroup {
     epoch: u64,
     owner: String,
@@ -320,14 +436,17 @@ struct MemberBody {
 
 #[derive(Deserialize)]
 struct WelcomeBody {
-    device: String,
     epoch: u64,
-    welcome: String,
+    welcomes: std::collections::HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MessageBody {
-    sender: String,
+    user_id: String,
+    device_id: String,
+    user_signature: String,
+    device_signature: String,
     epoch: u64,
     message: String,
 }
@@ -391,7 +510,8 @@ fn status_of(code: &str) -> u16 {
     match code {
         "malformed" => 400,
         "not_found" => 404,
-        "stale_epoch" => 409,
+        "stale_epoch" | "conflict" => 409,
+        "not_member" | "invalid_signature" => 403,
         _ => 503,
     }
 }
@@ -401,6 +521,7 @@ fn reason_of(status: u16) -> &'static str {
         200 => "OK",
         400 => "Bad Request",
         404 => "Not Found",
+        403 => "Forbidden",
         409 => "Conflict",
         _ => "Service Unavailable",
     }

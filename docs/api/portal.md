@@ -65,7 +65,7 @@ Each patient includes `identification.personalInformation` with first name, last
 
 ### PracticeRequest
 
-A chat request includes `identification`. The portal drops a pairing request that has neither personal information nor a patient code. A usable patient code confirms the chat and associates that patient. Otherwise the request stays open for staff review.
+A chat request includes `identification`, the patient `userId`, and the requesting `deviceId`. The portal drops a pairing request that has neither personal information nor a patient code. A usable patient code confirms the chat and associates that patient. Otherwise the request stays open for staff review. After accept, the portal verifies the patient KeyPackage credential chain, role, user id, and MLS key, adds the patient user as the group member, and posts one welcome for the requesting device. Chat, acknowledgements, and appointment commands stay MLS application payloads.
 
 ### PatientRequestStatus
 

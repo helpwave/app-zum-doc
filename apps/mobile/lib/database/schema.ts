@@ -135,6 +135,32 @@ export const groupAcknowledgements = sqliteTable("group_acknowledgements", {
   primaryKey({ columns: [table.groupId, table.epoch] }),
 ])
 
+export const messageUser = sqliteTable("message_user", {
+  id: integer("id").primaryKey(),
+  userId: text("user_id").notNull(),
+})
+
+export const messageProfiles = sqliteTable("message_profiles", {
+  groupId: text("group_id").primaryKey(),
+  practice: text("practice").notNull(),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  epoch: integer("epoch").notNull(),
+})
+
+export const messageCursor = sqliteTable("message_cursor", {
+  id: integer("id").primaryKey(),
+  cursor: text("cursor").notNull(),
+})
+
+export const messagePendingRequest = sqliteTable("message_pending_request", {
+  id: integer("id").primaryKey(),
+  practiceId: text("practice_id").notNull(),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  text: text("text").notNull(),
+})
+
 export const requestMessages = sqliteTable("request_messages", {
   groupId: text("group_id").notNull(),
   sequenceNumber: integer("sequence_number").notNull(),
