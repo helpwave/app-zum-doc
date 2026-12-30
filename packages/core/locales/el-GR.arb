@@ -236,5 +236,12 @@
         "type": "string"
       }
     }
-  }
+  },
+  "scanIdentificationCode": "Scan identification code",
+  "scanIdentificationHint": "Scan the practice QR code to open the office, or to send a communication request with your identification.",
+  "identificationScanFailed": "This QR code could not be used.",
+  "profileNameRequired": "Enter your first and last name before requesting communication.",
+  "cameraPermissionDeniedQr": "Allow camera access to scan an identification QR code.",
+  "missing": "Missing",
+  "addNow": "Add now"
 }

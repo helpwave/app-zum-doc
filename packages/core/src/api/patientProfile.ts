@@ -1,4 +1,5 @@
 import type { AppLocale } from './enums/appLocale'
+import type { Identification } from './identification'
 import type { PatientInsuranceInformation } from './insurance'
 import type { Medication } from './medication'
 
@@ -99,6 +100,7 @@ export type PracticePatient = PatientProfile & {
   lastChangedBy: string,
   insuranceCardCurrent: boolean,
   blocked: boolean,
+  identification: Identification,
 }
 
 export type CreatePracticePatientInput = {

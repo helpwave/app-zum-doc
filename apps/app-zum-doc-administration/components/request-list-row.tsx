@@ -1,11 +1,11 @@
 import {
-  patientProfileFullName,
   toAppLocale,
   type PracticeRequest
 } from '@app-zum-doc/core/api'
 import { RequestStatusChip } from '@/components/request-chips'
 import { ActionCard } from '@helpwave/hightide'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
+import { practicePatientLabel } from '@/lib/patient-label'
 import { practiceRequestTitle } from '@/lib/request-title'
 
 export function RequestListRow({
@@ -18,7 +18,7 @@ export function RequestListRow({
   const t = useAdministrationTranslation()
   const { locale: localizationLocale } = useLocale()
   const locale = toAppLocale(localizationLocale)
-  const patient = patientProfileFullName(request.patient)
+  const patient = practicePatientLabel(request.patient, t)
 
   return (
     <ActionCard

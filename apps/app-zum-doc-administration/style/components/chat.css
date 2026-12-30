@@ -6,4 +6,17 @@
   .chat-container .chat-message-list {
     @apply bg-surface;
   }
+
+  .chat-thread-header-identity {
+    @apply cursor-pointer;
+  }
+
+  .patient-information-dialog .patient-detail-panel {
+    @apply w-full max-w-none p-0 shadow-none;
+    position: static;
+
+    @variant tablet {
+      @apply w-full max-w-none;
+    }
+  }
 }

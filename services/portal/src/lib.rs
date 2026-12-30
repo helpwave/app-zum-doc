@@ -1,6 +1,7 @@
 pub mod api;
 pub mod appointments;
 pub mod app_env;
+pub mod identification;
 mod channel;
 pub mod board;
 mod inbox_client;

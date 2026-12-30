@@ -178,7 +178,7 @@ services:
       RELAY_HTTP_URL: http://ee2e-message-relay:7405
       DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
     volumes:
-      - portal-inbox:/var/lib/portal
+      - ./examples/certificates/doctors-office:/var/lib/portal
     ports:
       - "7401:7401"
     depends_on:
@@ -200,9 +200,6 @@ services:
     environment:
       DATABASE_URL: postgres://portal:portal@portal-postgres:5432/portal
       SEED_PATH: /seed.json
-      INBOX_KEY_STORE: /var/lib/portal/keys
-    volumes:
-      - portal-inbox:/var/lib/portal
     depends_on:
       portal-postgres:
         condition: service_healthy
@@ -238,7 +235,7 @@ services:
       RELAY_HTTP_URL: http://ee2e-message-relay:7405
       DATABASE_URL: postgres://portal:portal@portal-postgres-2:5432/portal
     volumes:
-      - portal-inbox-2:/var/lib/portal
+      - ./examples/certificates/doctors-office-keller:/var/lib/portal
     ports:
       - "7411:7401"
     depends_on:
@@ -260,9 +257,6 @@ services:
     environment:
       DATABASE_URL: postgres://portal:portal@portal-postgres-2:5432/portal
       SEED_PATH: /seed-2.json
-      INBOX_KEY_STORE: /var/lib/portal/keys
-    volumes:
-      - portal-inbox-2:/var/lib/portal
     depends_on:
       portal-postgres-2:
         condition: service_healthy
@@ -298,7 +292,7 @@ services:
       RELAY_HTTP_URL: http://ee2e-message-relay:7405
       DATABASE_URL: postgres://portal:portal@portal-postgres-3:5432/portal
     volumes:
-      - portal-inbox-3:/var/lib/portal
+      - ./examples/certificates/doctors-office-brandt:/var/lib/portal
     ports:
       - "7421:7401"
     depends_on:
@@ -320,9 +314,6 @@ services:
     environment:
       DATABASE_URL: postgres://portal:portal@portal-postgres-3:5432/portal
       SEED_PATH: /seed-3.json
-      INBOX_KEY_STORE: /var/lib/portal/keys
-    volumes:
-      - portal-inbox-3:/var/lib/portal
     depends_on:
       portal-postgres-3:
         condition: service_healthy
@@ -348,8 +339,5 @@ volumes:
   ee2e-message-relay-postgres:
   directory-postgres:
   portal-postgres:
-  portal-inbox:
   portal-postgres-2:
-  portal-inbox-2:
   portal-postgres-3:
-  portal-inbox-3:

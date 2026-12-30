@@ -73,6 +73,7 @@ const PatientsPage: NextPage = () => {
                 locale={locale}
                 isDeleting={deletePatient.isPending}
                 isBlocking={setBlocked.isPending}
+                showIdentificationCode
                 onDelete={() => setIsDeleteOpen(true)}
                 onToggleBlocked={() => {
                   setBlocked.mutate({

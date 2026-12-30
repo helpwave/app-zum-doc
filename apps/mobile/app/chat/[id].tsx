@@ -7,6 +7,7 @@ import { Composer } from "@/components/composer"
 import { QueryState } from "@/components/query-state"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { useConversationList } from "@/hooks/useConversationList"
+import { resolveDirectoryDoctorId } from "@/lib/directory"
 import { useGroupChat } from "@/hooks/useGroupChat"
 import { useKeyBoard } from "@/hooks/useKeyBoardIsVisible"
 import {
@@ -39,6 +40,7 @@ export default function ChatThreadScreen() {
   }
 
   const user = conversationList.conversations.find((item) => item.id === conversationId)?.user
+  const doctorId = user?.id ?? ""
   const { isVisible: isKeyboardVisible } = useKeyBoard()
 
   return (
@@ -74,6 +76,21 @@ export default function ChatThreadScreen() {
           }
           title={user?.name ?? t("tabChats")}
           subtitle={user ? t("practice") : undefined}
+          disabled={user == null}
+          onPress={() => {
+            if (user == null) {
+              return
+            }
+            void resolveDirectoryDoctorId(doctorId, user.name).then((id) => {
+              if (id == null) {
+                return
+              }
+              router.push({
+                pathname: "/doctor/[id]",
+                params: { id },
+              })
+            })
+          }}
           rightActions={
             <IconButton
               accessibilityLabel={t("call")}

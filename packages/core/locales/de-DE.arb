@@ -236,5 +236,12 @@
         "type": "string"
       }
     }
-  }
+  },
+  "scanIdentificationCode": "Identifikationscode scannen",
+  "scanIdentificationHint": "Scannen Sie den QR-Code der Praxis, um die Praxis zu öffnen oder eine Kommunikationsanfrage mit Ihrer Identifikation zu senden.",
+  "identificationScanFailed": "Dieser QR-Code konnte nicht verwendet werden.",
+  "profileNameRequired": "Geben Sie Vor- und Nachnamen ein, bevor Sie die Kommunikation anfragen.",
+  "cameraPermissionDeniedQr": "Erlauben Sie den Kamerazugriff, um einen Identifikations-QR-Code zu scannen.",
+  "missing": "Fehlt",
+  "addNow": "Jetzt hinzufügen"
 }

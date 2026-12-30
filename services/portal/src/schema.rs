@@ -212,6 +212,16 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    identification_codes (code) {
+        code -> Text,
+        patient_id -> Text,
+        expires_at -> Timestamptz,
+        created_at -> Timestamptz,
+        used_at -> Nullable<Timestamptz>,
+    }
+}
+
 diesel::allow_tables_to_appear_in_same_query!(
     request_messages,
     appointment_request,

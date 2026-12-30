@@ -4,6 +4,7 @@ import {
   DoctorRequestsSection,
   OpeningHoursSection,
 } from "@/components/doctor-detail-sections"
+import { CommunicationPermissionModal } from "@/components/communication-permission-modal"
 import { ConfirmationModal } from "@/components/confirmation-modal"
 import { QueryState } from "@/components/query-state"
 import { queryClient } from "@/lib/query-client"
@@ -18,7 +19,7 @@ import { useAppTranslation } from "@/hooks/useAppTranslation"
 import { useAzdTheme } from "@/hooks/useAzdTheme"
 import { useDirectoryOffice } from "@/hooks/useDirectoryOffice"
 import { isMyDoctorsOffice, toAppLocale } from "@app-zum-doc/core/api"
-import { useAddMyDoctor, useHomeSummary, useMyDoctors, useRemoveMyDoctor } from "@/hooks/useLocalRecords"
+import { useAddMyDoctor, useHomeSummary, useMyDoctors, usePatientProfile, useRemoveMyDoctor } from "@/hooks/useLocalRecords"
 import { useLocalization } from "@helpwave/hightide-native/global-contexts"
 import { useLocalSearchParams, useRouter, type Href } from "expo-router"
 import { useCallback, useState } from "react"
@@ -35,6 +36,7 @@ export default function DoctorDetailScreen() {
   const officeQuery = useDirectoryOffice(doctorsOfficeId)
   const myDoctorsQuery = useMyDoctors()
   const homeQuery = useHomeSummary({ parameters: { locale } })
+  const profileQuery = usePatientProfile()
   const addMyDoctor = useAddMyDoctor()
   const removeMyDoctor = useRemoveMyDoctor()
   const office = officeQuery.data
@@ -98,8 +100,9 @@ export default function DoctorDetailScreen() {
       return
     }
     setIsStartingChat(true)
-    requestCommunicationPermission(office.id, office.name).catch(() => {
-      setSnackbarMessage(t("errorTitle"))
+    requestCommunicationPermission(office.id, office.name).catch((error: unknown) => {
+      const text = error instanceof Error ? error.message : ""
+      setSnackbarMessage(text === "profile name is required" ? t("profileNameRequired") : t("errorTitle"))
     }).finally(() => {
       setIsStartingChat(false)
     })
@@ -234,18 +237,14 @@ export default function DoctorDetailScreen() {
         title={infoModal?.title ?? ""}
         message={infoModal?.message ?? ""}
       />
-      <ConfirmationModal
+      <CommunicationPermissionModal
         isOpen={isChatDialogOpen}
         onIsOpenChange={setIsChatDialogOpen}
-        title={chatDialog === "pending" ? t("communicationRequestPendingTitle") : t("communicationPermissionTitle")}
-        message={chatDialog === "pending" ? t("communicationRequestPendingMessage") : t("communicationPermissionMessage")}
-        confirmLabel={chatDialog === "ask" ? t("askCommunicationPermission") : undefined}
-        cancelLabel={chatDialog === "ask" ? t("cancel") : undefined}
-        onConfirm={() => {
-          if (chatDialog === "ask") {
-            askCommunicationPermission()
-          }
-        }}
+        pending={chatDialog === "pending"}
+        message={t("communicationPermissionMessage")}
+        profile={profileQuery.data}
+        locale={locale}
+        onConfirm={askCommunicationPermission}
       />
     </View>
   )

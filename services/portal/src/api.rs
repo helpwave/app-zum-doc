@@ -723,8 +723,14 @@ impl Store {
     fn dispatch(&mut self, method: &str, args: &[Value]) -> Result<Value, String> {
         self.refresh_today();
         match method {
-            "fetchPracticePatients" => Ok(Value::Array(self.patients().clone())),
+            "fetchPracticePatients" => Ok(Value::Array(
+                self.patients()
+                    .iter()
+                    .map(crate::identification::with_patient_identification)
+                    .collect(),
+            )),
             "createPracticePatient" => self.create_patient(object_arg(args, 0)?),
+            "createPatientIdentificationCode" => self.create_patient_identification_code(object_arg(args, 0)?),
             "deletePracticePatient" => self.delete_patient(string_arg(args, 0)?),
             "setPracticePatientBlocked" => self.set_blocked(object_arg(args, 0)?),
             "fetchPracticeOverview" => self.overview(object_arg(args, 0)?),
@@ -792,9 +798,48 @@ impl Store {
             "insuranceCardCurrent": true,
             "blocked": false,
         });
+        let patient = crate::identification::with_patient_identification(&patient);
         let patients = self.raw["patients"].as_array_mut().expect("patients");
         patients.insert(0, patient.clone());
         Ok(patient)
+    }
+
+    fn create_patient_identification_code(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
+        let profile_id = text(input, "profileId").trim().to_string();
+        let duration = text(input, "duration").trim();
+        let seconds = crate::identification::duration_seconds(duration)
+            .ok_or_else(|| "Bitte eine gültige Laufzeit wählen.".to_string())?;
+        let patient = self
+            .patients()
+            .iter()
+            .find(|patient| patient["id"].as_str() == Some(profile_id.as_str()))
+            .cloned()
+            .ok_or_else(|| "Profil nicht gefunden.".to_string())?;
+        if patient["blocked"].as_bool() == Some(true) {
+            return Err("Dieser Patient ist gesperrt.".to_string());
+        }
+        let doctor_id = self.raw["directoryPracticeId"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Die Praxis ist im Verzeichnis nicht registriert.".to_string())?
+            .to_string();
+        let mut code = crate::identification::random_code();
+        for _ in 0..8 {
+            if !self.records.identification_code_exists(&code)? {
+                break;
+            }
+            code = crate::identification::random_code();
+        }
+        if self.records.identification_code_exists(&code)? {
+            return Err("Der Identifikationscode konnte nicht erzeugt werden.".to_string());
+        }
+        let expires_at = crate::identification::expires_at(seconds);
+        self.records.insert_identification_code(&code, &profile_id, expires_at)?;
+        Ok(json!({
+            "code": code,
+            "expiresAt": { "$date": expires_at.to_rfc3339_opts(SecondsFormat::Millis, true) },
+            "doctorId": doctor_id,
+        }))
     }
 
     fn delete_patient(&mut self, profile_id: &str) -> Result<Value, String> {
@@ -818,7 +863,7 @@ impl Store {
             return Err("Profil nicht gefunden.".to_string());
         };
         patient["blocked"] = json!(blocked);
-        Ok(patient.clone())
+        Ok(crate::identification::with_patient_identification(patient))
     }
 
     fn practice_requests(&mut self, input: &Map<String, Value>) -> Result<Value, String> {
@@ -874,15 +919,17 @@ impl Store {
         let mut lookup = Map::new();
         lookup.insert("id".to_string(), json!(request_id));
         let current = self.practice_request(&lookup)?;
-        let chosen = optional_text(input, "profileId").unwrap_or("new");
-        let patient = if chosen != "new" {
+        let chosen = optional_text(input, "profileId").unwrap_or("");
+        let patient = if chosen == "new" {
+            self.create_patient_from_chat(&current)?
+        } else if chosen.is_empty() {
+            crate::identification::unknown_patient(&current["identification"])
+        } else {
             self.patients()
                 .iter()
                 .find(|patient| patient["id"].as_str() == Some(chosen))
                 .cloned()
                 .ok_or_else(|| "Profil nicht gefunden.".to_string())?
-        } else {
-            self.create_patient_from_chat(&current)?
         };
         let preview = current["message"]
             .as_str()
@@ -921,9 +968,24 @@ impl Store {
     }
 
     fn create_patient_from_chat(&mut self, request: &Value) -> Result<Value, String> {
-        let first_name = request["firstName"].as_str().unwrap_or("").trim().to_string();
-        let last_name = request["lastName"].as_str().unwrap_or("").trim().to_string();
-        let date_of_birth = request["dateOfBirth"].clone();
+        let personal = &request["identification"]["personalInformation"];
+        let first_name = personal["firstName"]
+            .as_str()
+            .or_else(|| request["firstName"].as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let last_name = personal["lastName"]
+            .as_str()
+            .or_else(|| request["lastName"].as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let date_of_birth = if personal["birthDate"].is_null() {
+            request["dateOfBirth"].clone()
+        } else {
+            personal["birthDate"].clone()
+        };
         if first_name.is_empty() || last_name.is_empty() || date_key(&date_of_birth).is_empty() {
             return Err("Bitte Vorname, Nachname und Geburtsdatum angeben.".to_string());
         }
@@ -952,6 +1014,7 @@ impl Store {
             "insuranceCardCurrent": true,
             "blocked": false,
         });
+        let patient = crate::identification::with_patient_identification(&patient);
         let patients = self.raw["patients"].as_array_mut().expect("patients");
         patients.insert(0, patient.clone());
         Ok(patient)
@@ -959,9 +1022,6 @@ impl Store {
 
     fn ensure_conversation(&mut self, patient: &Value, preview: &str, channel: &Value) {
         let profile_id = patient["id"].as_str().unwrap_or("").to_string();
-        if profile_id.is_empty() {
-            return;
-        }
         let conversation_id = channel["group"].as_str().unwrap_or("").to_string();
         if conversation_id.is_empty() {
             return;
@@ -972,9 +1032,16 @@ impl Store {
         if exists {
             return;
         }
-        let name = patient_name(patient);
+        let name = {
+            let named = patient_name(patient).trim().to_string();
+            if named.is_empty() {
+                "Unknown patient".to_string()
+            } else {
+                named
+            }
+        };
         let time = tagged_now();
-        let message_id = format!("practice-msg-{profile_id}-open");
+        let message_id = format!("practice-msg-{conversation_id}-open");
         let preview_text = preview.trim().to_string();
         self.raw["conversations"]
             .as_array_mut()
@@ -997,7 +1064,7 @@ impl Store {
                 "unreadCount": 1,
             }));
         let welcome = "Willkommen. Sie können jetzt Nachrichten senden.";
-        let welcome_id = format!("practice-msg-{profile_id}-welcome");
+        let welcome_id = format!("practice-msg-{conversation_id}-welcome");
         if let Some(conversation) = self
             .raw["conversations"]
             .as_array_mut()
@@ -1187,6 +1254,7 @@ impl Store {
         Ok(json!({
             "name": office["name"].clone(),
             "address": office["address"].clone(),
+            "doctorId": self.raw["directoryPracticeId"].as_str().filter(|value| !value.is_empty()),
         }))
     }
 
@@ -1444,15 +1512,13 @@ impl Store {
         if self.requests().iter().any(|request| request["id"].as_str() == Some(request_id.as_str())) {
             return false;
         }
+        if !opened.identification.is_valid() {
+            return false;
+        }
         let office_id = self.raw["defaultOfficeId"].as_str().unwrap_or("office-moser").to_string();
-        let time = tagged_now();
-        let birth = json!({ "$date": "1990-01-01T00:00:00.000Z" });
-        let patient = json!({
-            "id": "",
-            "firstName": "Patient",
-            "lastName": "Anfrage",
-            "dateOfBirth": birth,
-        });
+        let identification = crate::identification::identification_json(&opened.identification);
+        let (first_name, last_name, birth) = crate::identification::display_fields(&opened.identification);
+        let patient = crate::identification::unknown_patient(&identification);
         let Some(office) = self.raw["offices"]
             .as_array()
             .and_then(|offices| offices.iter().find(|office| office["id"].as_str() == Some(office_id.as_str())))
@@ -1470,17 +1536,48 @@ impl Store {
             "title": "chatRequest",
             "profileId": "",
             "message": opened.text,
-            "firstName": "Patient",
-            "lastName": "Anfrage",
+            "firstName": first_name,
+            "lastName": last_name,
             "dateOfBirth": birth,
+            "identification": identification,
             "device": device,
             "keyPackage": STANDARD.encode(&opened.kp),
             "practiceId": practice_id,
             "doctorsOffice": office,
             "patient": patient,
         }));
-        let _ = time;
+        if let Some(code) = opened.identification.patient_code.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+            if let Some(patient_id) = self.usable_identification_patient(code) {
+                let mut accept = Map::new();
+                accept.insert("profileId".to_string(), json!(patient_id));
+                if self.accept_chat_request(&accept, &request_id).is_ok() {
+                    let _ = self.records.mark_identification_code_used(code);
+                    if let Some(requests) = self.raw["requests"].as_array_mut() {
+                        for request in requests {
+                            if request["id"].as_str() == Some(request_id.as_str()) {
+                                request["status"] = json!("confirmed");
+                            }
+                        }
+                    }
+                }
+            }
+        }
         true
+    }
+
+    fn usable_identification_patient(&self, code: &str) -> Option<String> {
+        let stored = self.records.identification_code(code).ok().flatten()?;
+        if stored.used_at.is_some() || stored.expires_at <= Utc::now() {
+            return None;
+        }
+        let patient = self
+            .patients()
+            .iter()
+            .find(|patient| patient["id"].as_str() == Some(stored.patient_id.as_str()))?;
+        if patient["blocked"].as_bool() == Some(true) {
+            return None;
+        }
+        Some(stored.patient_id)
     }
 
     fn process_pending_appointments(&mut self) -> Result<(), String> {
@@ -1668,6 +1765,22 @@ impl Store {
             .requests()
             .into_iter()
             .filter(|request| request["kind"].as_str() != Some("appointment"))
+            .map(|request| {
+                if request["kind"].as_str() != Some("chat") {
+                    return request;
+                }
+                let mut next = request;
+                if next["identification"].is_null() {
+                    next["identification"] = json!({
+                        "personalInformation": {
+                            "firstName": next["firstName"].clone(),
+                            "lastName": next["lastName"].clone(),
+                            "birthDate": next["dateOfBirth"].clone(),
+                        }
+                    });
+                }
+                next
+            })
             .collect::<Vec<_>>();
         for case in self.appointments.list_cases()? {
             if let Some(request) = self.appointment_request_json(&case)? {
@@ -1830,6 +1943,15 @@ impl Store {
             "welcome": job["welcome"].clone(),
         });
         self.ensure_conversation(&job["patient"], &preview, &channel);
+        if let Some(conversation_id) = channel["group"].as_str() {
+            if let Some(requests) = self.raw["requests"].as_array_mut() {
+                for request in requests {
+                    if request["id"].as_str() == Some(request_id) {
+                        request["conversationId"] = json!(conversation_id);
+                    }
+                }
+            }
+        }
         if let Some(jobs) = self.raw["groupJobs"].as_array_mut() {
             jobs.retain(|job| job["requestId"].as_str() != Some(request_id));
         }

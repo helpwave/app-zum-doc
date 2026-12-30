@@ -7,6 +7,7 @@ import {
   type MessageManager,
   type OfficePractice,
 } from "@app-zum-doc/message-layer-security-react-native"
+import { identificationFromProfile, hasPersonalInformation, type Identification } from "@app-zum-doc/core/api"
 import { recordCommunicationRequest } from "@/lib/database/communication-requests"
 import { createDataStore } from "@/lib/database/data-store"
 import { createSqliteMessageStorage } from "@/lib/messages/sqlite-storage"
@@ -71,7 +72,11 @@ export async function practiceGroupId(doctorId: string, name: string): Promise<s
   return manager.practiceGroupId(doctorId, name)
 }
 
-export async function requestCommunicationPermission(doctorId: string, name: string): Promise<void> {
+export async function requestCommunicationPermission(
+  doctorId: string,
+  name: string,
+  patientCode?: string,
+): Promise<void> {
   const manager = await getMessageManager()
   const practice = await fetchDirectoryPractice(doctorId)
   if (practice.name !== name && practice.id !== doctorId) {
@@ -80,13 +85,24 @@ export async function requestCommunicationPermission(doctorId: string, name: str
   if (practice.inbox.keyId.length === 0) {
     throw new Error("practice key was not found")
   }
+  const { readPatientProfile } = await import("@/lib/database/records")
+  const profile = await readPatientProfile()
+  const identification = identificationFromProfile(profile, patientCode)
+  if (!hasPersonalInformation(identification.personalInformation)) {
+    throw new Error("profile name is required")
+  }
   const target: OfficePractice = {
     id: practice.id,
     name: practice.name,
     address: practiceAddressLine(practice),
   }
   const keyPackage = await manager.prepareCommunicationRequest(target, communicationRequestText)
-  const plain = communicationRequest(manager.deviceId(), keyPackage, communicationRequestText)
+  const plain = communicationRequest(
+    manager.deviceId(),
+    keyPackage,
+    communicationRequestText,
+    identification,
+  )
   const encrypted = await inboxMessageCrypto.encrypt({
     message: plain,
     publicKey: publicKeyBytes(practice.inbox.publicKey),
@@ -103,7 +119,12 @@ export async function requestCommunicationPermission(doctorId: string, name: str
   await recordCommunicationRequest(doctorId, new Date())
 }
 
-function communicationRequest(device: Uint8Array, keyPackage: Uint8Array, text: string): Uint8Array {
+function communicationRequest(
+  device: Uint8Array,
+  keyPackage: Uint8Array,
+  text: string,
+  identification: Identification,
+): Uint8Array {
   const id = new Uint8Array(16)
   crypto.getRandomValues(id)
   const body = {
@@ -113,6 +134,16 @@ function communicationRequest(device: Uint8Array, keyPackage: Uint8Array, text: 
     device: encodeBase64(device),
     kp: encodeBase64(keyPackage),
     text,
+    identification: {
+      personalInformation: identification.personalInformation == null
+        ? undefined
+        : {
+          firstName: identification.personalInformation.firstName,
+          lastName: identification.personalInformation.lastName,
+          birthDate: identification.personalInformation.birthDate.toISOString(),
+        },
+      patientCode: identification.patientCode,
+    },
   }
   return new TextEncoder().encode(JSON.stringify(body))
 }

@@ -11,6 +11,8 @@ import type {
   PracticePatient,
   PracticeRequest,
   CreatePracticePatientInput,
+  IdentificationCodeDuration,
+  PatientIdentificationCode,
   UpdateDoctorsOfficeInput
 } from '@app-zum-doc/core/api'
 import {
@@ -73,6 +75,28 @@ export function useCreatePracticePatient(
     mutationFn: (input) => portal.createPracticePatient(portalBaseUrl(), input),
     onSuccess: async (...args) => {
       await queryClient.invalidateQueries({ queryKey: practiceKeys.all })
+      await onSuccess?.(...args)
+    },
+  })
+}
+
+type CreatePatientIdentificationCodeVariables = {
+  profileId: string,
+  duration: IdentificationCodeDuration,
+}
+
+export function useCreatePatientIdentificationCode(
+  options: MutationHookOptions<
+    PatientIdentificationCode,
+    CreatePatientIdentificationCodeVariables
+  > = {}
+) {
+  const { onSuccess, ...rest } = options
+
+  return useMutation({
+    ...rest,
+    mutationFn: (input) => portal.createPatientIdentificationCode(portalBaseUrl(), input),
+    onSuccess: async (...args) => {
       await onSuccess?.(...args)
     },
   })

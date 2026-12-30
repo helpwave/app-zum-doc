@@ -4,6 +4,7 @@ import type {
   PatientRequestStatus,
   PatientRequestType
 } from './enums'
+import type { Identification } from './identification'
 import type { Medication } from './medication'
 import type { PatientProfileSummary } from './patientProfile'
 
@@ -191,6 +192,8 @@ export type ChatCommunication = RequestBase & {
   lastName: string,
   dateOfBirth: Date,
   message: string,
+  identification: Identification,
+  conversationId?: string,
 }
 
 export type PatientRequestMessage =

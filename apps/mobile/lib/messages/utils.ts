@@ -13,7 +13,7 @@ export function previewOf(summary: ConversationSummary): ConversationPreview {
   return {
     id: summary.group,
     user: {
-      id: summary.group,
+      id: summary.practice,
       name: summary.name,
       status: "unknown",
     },

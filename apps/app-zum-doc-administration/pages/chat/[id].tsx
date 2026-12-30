@@ -1,5 +1,5 @@
 import type { NextPage } from 'next'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import {
   ChatAttachmentCard,
@@ -25,10 +25,12 @@ import {
   usePracticeConversation,
   usePracticeConversations,
   usePracticeMessages,
+  usePracticePatients,
   useSendPracticeMessage
 } from '@/hooks'
 import { ChatContainer } from '@/components/chat/chat-container'
 import { RequestChatMessages } from '@/components/chat/request-chat-messages'
+import { PatientInformationDialog } from '@/components/patients/patient-information-dialog'
 import { Page, QueryState } from '@/components/layout/Page'
 import { BackIconButton } from '@/components/layout/back-icon-button'
 import { useAdministrationTranslation, useLocale } from '@/i18n/useAdministrationTranslation'
@@ -121,6 +123,10 @@ const ChatThreadPage: NextPage = () => {
   })
   const markRead = useMarkPracticeConversationRead()
   const sendMessage = useSendPracticeMessage({ conversationId: conversationId ?? '' })
+  const patientsQuery = usePracticePatients({
+    enabled: routeId.length > 0,
+  })
+  const [isPatientOpen, setIsPatientOpen] = useState(false)
 
   useEffect(() => {
     if (!conversationId || markedReadFor.current === conversationId) {
@@ -153,6 +159,13 @@ const ChatThreadPage: NextPage = () => {
   }, [messagesQuery.data, requestId])
 
   const user = conversationQuery.data?.user
+  const patient = (patientsQuery.data ?? []).find((item) => item.id === user?.id)
+  const canOpenPatient = patient != null
+  const openPatientInformation = () => {
+    if (canOpenPatient) {
+      setIsPatientOpen(true)
+    }
+  }
   const isPending = conversationsQuery.isPending
     || (conversationId != null && (conversationQuery.isPending || messagesQuery.isPending))
     || !routeId
@@ -164,9 +177,41 @@ const ChatThreadPage: NextPage = () => {
           leftActions={(
             <BackIconButton onClick={() => void router.push('/chat')} />
           )}
-          avatar={user ? { name: user.name, status: user.status } : undefined}
+          avatar={user ? {
+            name: user.name,
+            status: user.status,
+            ...(canOpenPatient ? {
+              className: 'cursor-pointer',
+              onClick: openPatientInformation,
+            } : {}),
+          } : undefined}
           title={user?.name ?? t('chatsTitle')}
           subtitle={t('patient')}
+          className={canOpenPatient ? 'chat-thread-header-identity' : undefined}
+          role={canOpenPatient ? 'button' : undefined}
+          tabIndex={canOpenPatient ? 0 : undefined}
+          onClick={(event) => {
+            if (!canOpenPatient) {
+              return
+            }
+            const target = event.target
+            if (!(target instanceof HTMLElement)) {
+              return
+            }
+            if (target.closest('.chat-thread-header-leading, .chat-thread-header-trailing')) {
+              return
+            }
+            openPatientInformation()
+          }}
+          onKeyDown={(event) => {
+            if (!canOpenPatient || event.target !== event.currentTarget) {
+              return
+            }
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              openPatientInformation()
+            }
+          }}
         />
         <QueryState
           isPending={isPending}
@@ -236,6 +281,12 @@ const ChatThreadPage: NextPage = () => {
           />
         </QueryState>
       </ChatContainer>
+      <PatientInformationDialog
+        patient={patient}
+        locale={locale}
+        isOpen={isPatientOpen}
+        onClose={() => setIsPatientOpen(false)}
+      />
     </Page>
   )
 }

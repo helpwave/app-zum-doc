@@ -46,6 +46,25 @@ export async function fetchDirectoryOffice(id: string): Promise<DoctorsOffice> {
   return practiceToOffice(await fetchPractice(directoryUrl, id))
 }
 
+export async function resolveDirectoryDoctorId(
+  practiceId: string,
+  name: string,
+): Promise<string | null> {
+  if (practiceId.length > 0) {
+    const office = await fetchDirectoryOffice(practiceId).catch(() => null)
+    if (office != null) {
+      return office.id
+    }
+  }
+  const query = name.trim()
+  if (query.length === 0) {
+    return null
+  }
+  const hits = await searchDirectoryOffices({ query }).catch(() => [])
+  const match = hits.find((hit) => hit.name === query) ?? hits[0]
+  return match?.id ?? null
+}
+
 export async function fetchDirectoryPractice(id: string): Promise<DirectoryPractice> {
   return fetchPractice(directoryUrl, id)
 }

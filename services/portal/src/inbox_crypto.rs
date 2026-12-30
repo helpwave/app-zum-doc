@@ -16,6 +16,28 @@ const HASH_LENGTH: usize = 32;
 
 pub const ALGORITHM: &str = "HPKE-X25519-HKDF-SHA256-AES256GCM";
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PairIdentification {
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub birth_date: Option<String>,
+    pub patient_code: Option<String>,
+}
+
+impl PairIdentification {
+    pub fn has_personal_information(&self) -> bool {
+        nonempty(&self.first_name) && nonempty(&self.last_name) && nonempty(&self.birth_date)
+    }
+
+    pub fn has_patient_code(&self) -> bool {
+        nonempty(&self.patient_code)
+    }
+
+    pub fn is_valid(&self) -> bool {
+        self.has_personal_information() || self.has_patient_code()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PairRequest {
     pub t: String,
@@ -24,6 +46,7 @@ pub struct PairRequest {
     pub device: Vec<u8>,
     pub kp: Vec<u8>,
     pub text: String,
+    pub identification: PairIdentification,
 }
 
 pub struct InboxSecret {
@@ -68,6 +91,7 @@ pub fn open_pair_request(secret: &[u8; 32], public_key: &[u8; 32], message: &Inb
         device: STANDARD.decode(body.device.trim()).map_err(|_| "sealed request is invalid".to_string())?,
         kp: STANDARD.decode(body.kp.trim()).map_err(|_| "sealed request is invalid".to_string())?,
         text: body.text,
+        identification: identification_from_body(body.identification),
     };
     if request.t != "pair" || request.id.len() != 16 || request.device.len() != 16 {
         return Err("sealed request is invalid".to_string());
@@ -90,6 +114,63 @@ struct PairBody {
     device: String,
     kp: String,
     text: String,
+    identification: Option<PairIdentificationBody>,
+}
+
+#[derive(serde::Deserialize)]
+struct PairIdentificationBody {
+    #[serde(rename = "personalInformation")]
+    personal_information: Option<PairPersonalInformationBody>,
+    #[serde(rename = "patientCode")]
+    patient_code: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct PairPersonalInformationBody {
+    #[serde(rename = "firstName")]
+    first_name: Option<String>,
+    #[serde(rename = "lastName")]
+    last_name: Option<String>,
+    #[serde(rename = "birthDate")]
+    birth_date: Option<BirthDateValue>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum BirthDateValue {
+    Text(String),
+    Tagged { #[serde(rename = "$date")] date: String },
+    Number(i64),
+}
+
+fn identification_from_body(body: Option<PairIdentificationBody>) -> PairIdentification {
+    let Some(body) = body else {
+        return PairIdentification::default();
+    };
+    let personal = body.personal_information.unwrap_or(PairPersonalInformationBody {
+        first_name: None,
+        last_name: None,
+        birth_date: None,
+    });
+    PairIdentification {
+        first_name: personal.first_name,
+        last_name: personal.last_name,
+        birth_date: personal.birth_date.and_then(birth_date_text),
+        patient_code: body.patient_code,
+    }
+}
+
+fn birth_date_text(value: BirthDateValue) -> Option<String> {
+    match value {
+        BirthDateValue::Text(text) => Some(text),
+        BirthDateValue::Tagged { date } => Some(date),
+        BirthDateValue::Number(millis) => chrono::DateTime::from_timestamp_millis(millis)
+            .map(|time| time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+    }
+}
+
+fn nonempty(value: &Option<String>) -> bool {
+    value.as_ref().is_some_and(|text| !text.trim().is_empty())
 }
 
 #[allow(dead_code)]
